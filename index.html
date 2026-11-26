@@ -165,19 +165,19 @@ body.apresentando #pctrl:hover{opacity:1}#ptit{color:var(--ink2);max-width:320px
     <button class="bt" id="limpar-img" type="button">Tirar imagens</button>
     <h5 class="so-pronto">Sumário</h5><nav id="indice"></nav>
     <p class="hint">Os arquivos são lidos só neste navegador. O único dado que sai daqui é o texto que você mesmo cola no Claude.</p>
-    <p class="hint" style="opacity:.7">Versão 26/11/2026 16:20</p>
+    <p class="hint" style="opacity:.7">Versão 26/11/2026 16:27</p>
   </aside>
   <main>
     <div id="drop">
       <h1>Solte aqui os arquivos do mês</h1>
-      <p>São 5 arquivos: as 4 bases gráficas (CISF e ECO, 2025 e 2026) e a planilha de apoio. Só a aba do QuickBooks (<b>Previsto x Realizado</b>) é usada. As outras abas das bases gráficas podem continuar lá: a página ignora.</p>
+      <p>Um arquivo por empresa, com tudo dentro: <b>CISF - Reunião Financeira.xlsx</b> e <b>ECO - Reunião Financeira.xlsx</b>.</p>
       <div class="fontes">
-        <div><b>QuickBooks do ano</b>CISF e ECO: "Base Gráfica 2026 …" (relatório Orçamento vs. Realizado)</div>
-        <div><b>QuickBooks do ano anterior</b>CISF e ECO 2025: coluna do ano anterior no OPR</div>
-        <div><b>Indicadores operacionais</b>saldos, atendimentos, urnas, parceiros, cremações e cerimoniais</div>
-        <div><b>Pronto</b>o OPR sai montado das bases 2025 e 2026: botão "Baixar OPR"</div>
+        <div><b>QuickBooks do ano</b>aba "QuickBooks 2026": relatório Orçamento vs. Números realizados</div>
+        <div><b>QuickBooks do ano anterior</b>aba "QuickBooks 2025": coluna do ano anterior do OPR</div>
+        <div><b>Saldos</b>contas bancárias e investimentos, mês a mês</div>
+        <div><b>Operação</b>CISF: atendimentos, óbitos, urnas, parceiros · ECO: cremações, cerimonial, licenciadas</div>
       </div>
-      <p class="hint">O que faltar aparece no slide fantasma, e a apresentação sai mesmo assim.</p>
+      <p class="hint">As outras abas dos arquivos são ignoradas. O que faltar aparece no slide fantasma, e a apresentação sai mesmo assim. O formato antigo (bases gráficas + planilha de apoio) continua funcionando.</p>
       <label class="bt pri">Escolher arquivos<input type="file" accept=".xlsx,.xlsm,.png,.jpg,.jpeg,.webp,.svg" multiple hidden onchange="this.files.length&&RF.processar([...this.files])"></label>
     </div>
     <div id="deck"></div>
@@ -320,7 +320,7 @@ const Dados = (() => {
   }
 
   // ---------------------------------------------------------------- QuickBooks
-  const ehQB = aba => /previsto x realizado/.test(norm(aba.nome)) || /orcamento vs/.test(norm((aba.grid[1] || [])[0]));
+  const ehQB = aba => /previsto x realizado|quickbooks/.test(norm(aba.nome)) && (aba.grid || []).length > 10 || /orcamento vs/.test(norm((aba.grid[1] || [])[0]));
   function lerQB(grid, arquivo) {
     const titulo = String((grid[0] || [])[0] || '').trim();
     const emp = /eco/i.test(titulo) || /(^|[^a-z])eco/i.test(arquivo) ? 'eco' : /cisf/i.test(titulo + ' ' + arquivo) ? 'cisf' : null;
@@ -379,7 +379,8 @@ const Dados = (() => {
   function folhas(no) { if (!no.kids.length) return []; const out = []; const w = n => n.kids.length ? n.kids.forEach(w) : (n.real.some(Boolean) || n.orc.some(Boolean)) && out.push({ nome: n.nome, real: n.real, orc: n.orc }); no.kids.forEach(w); return out; }
 
   // ---------------------------------------------------------------- Indicadores operacionais
-  const ehIndicadores = wb => wb.abas.some(a => /^saldos$|atendimentos|cremac/.test(norm(a.nome)));
+  const ABAS = { saldos: /(^| )saldos$/, atend: /atendimentos$/, obitos: /obitos$/, urnas: /urnas$/, servParc: /servicos parc/, parc: /^(cisf )?parceiros$/, crem: /cremacoes$/, cer: /cerimonial$/, lic: /licenciadas$/, par: /parametros$/ };
+  const ehIndicadores = wb => wb.abas.some(a => Object.values(ABAS).some(re => re.test(norm(a.nome))));
   function cabecalho(grid, re) { for (let r = 0; r < Math.min(grid.length, 10); r++) if ((grid[r] || []).some(v => re.test(norm(v)))) return r; return -1; }
   const ESPECIAIS = { total: /^total$/, orc: /^orcado/, obitos: /^obitos/, eco: /cremad/ };
   // tabela "Mês | col1 | col2 | … | Total | Orçado" → { cols, linhas: Map(key → {v, total, orc, …}), extras }
@@ -412,14 +413,14 @@ const Dados = (() => {
     }
     return n ? out : null;
   }
-  function saldos(grid) {
-    const hr = cabecalho(grid, /^empresa$/); if (hr < 0) return null;
+  function saldos(grid, padrao) {
+    let hr = cabecalho(grid, /^empresa$/); if (hr < 0) hr = cabecalho(grid, /^conta$/); if (hr < 0) return null;
     const h = grid[hr].map(norm), ix = re => h.findIndex(v => re.test(v));
     const iE = ix(/^empresa/), iC = ix(/^conta/), iM = ix(/^mes/), iI = ix(/^saldo inicial/), iF = ix(/^saldo final/), iR = ix(/^rendim/), iA = ix(/^aplica/), iS = ix(/^resgat/), iIR = ix(/^ir$/), iO = ix(/^observ/);
     const out = { cisf: {}, eco: {} };
     for (let r = hr + 1; r < grid.length; r++) {
       const row = grid[r]; if (!row) continue;
-      const e = /eco/.test(norm(row[iE])) ? 'eco' : /cisf/.test(norm(row[iE])) ? 'cisf' : null, k = mesDe(row[iM]);
+      const e = iE < 0 ? padrao : /eco/.test(norm(row[iE])) ? 'eco' : /cisf/.test(norm(row[iE])) ? 'cisf' : padrao, k = mesDe(row[iM]);
       if (!e || k == null) continue;
       const conta = String(row[iC] || 'Conta').trim();
       (out[e][conta] = out[e][conta] || new Map()).set(k, { ini: num(row[iI]), fim: num(row[iF]), rend: num(row[iR]), apl: num(row[iA]), resg: num(row[iS]), ir: num(row[iIR]), obs: iO >= 0 && row[iO] ? String(row[iO]).trim() : '' });
@@ -433,29 +434,35 @@ const Dados = (() => {
     for (let r = hr + 1; r < grid.length; r++) { const row = grid[r]; if (!row) continue; const k = mesDe(row[iM]); if (k == null || !row[iF]) continue; out.push({ k, fun: String(row[iF]).trim(), nao: /nao/.test(norm(row[iT])), crem: num(row[iC]) || 0, cer: num(row[iCe]) || 0 }); }
     return out.length ? out : null;
   }
-  function parametros(grid) {
-    const hr = cabecalho(grid, /^empresa$/); if (hr < 0) return null;
+  function parametros(grid, padrao) {
+    const hr = cabecalho(grid, /^mes$/); if (hr < 0) return null;
     const h = grid[hr].map(norm), ix = re => h.findIndex(v => re.test(v)), out = [];
     const iM = ix(/^mes/), iE = ix(/^empresa/), iLA = ix(/licenciadas ativas/), iLO = ix(/licenciadas orcadas/), iCO = ix(/columbario ocup/), iCL = ix(/columbario livre/), iMU = ix(/meta urnas/), iOY = ix(/^orcado ytd/), iCOY = ix(/^cerimoniais orcados/), iCAY = ix(/^cerimoniais ano anterior/);
-    for (let r = hr + 1; r < grid.length; r++) { const row = grid[r]; if (!row) continue; const k = mesDe(row[iM]); if (k == null) continue; out.push({ k, emp: /eco/.test(norm(row[iE])) ? 'eco' : 'cisf', licAtivas: num(row[iLA]), licOrc: num(row[iLO]), colOc: num(row[iCO]), colLiv: num(row[iCL]), metaUrnas: num(row[iMU]), orcYtd: iOY >= 0 ? num(row[iOY]) : null, cerOrcYtd: iCOY >= 0 ? num(row[iCOY]) : null, cerAntYtd: iCAY >= 0 ? num(row[iCAY]) : null }); }
+    for (let r = hr + 1; r < grid.length; r++) { const row = grid[r]; if (!row) continue; const k = mesDe(row[iM]); if (k == null) continue; out.push({ k, emp: iE < 0 ? padrao : /eco/.test(norm(row[iE])) ? 'eco' : /cisf/.test(norm(row[iE])) ? 'cisf' : padrao, licAtivas: num(row[iLA]), licOrc: num(row[iLO]), colOc: num(row[iCO]), colLiv: num(row[iCL]), metaUrnas: num(row[iMU]), orcYtd: iOY >= 0 ? num(row[iOY]) : null, cerOrcYtd: iCOY >= 0 ? num(row[iCOY]) : null, cerAntYtd: iCAY >= 0 ? num(row[iCAY]) : null }); }
     return out;
   }
-  function lerIndicadores(wb) {
+  // lê as abas operacionais de uma pasta (empresa padrão = a do QuickBooks ou do nome do arquivo)
+  function lerIndicadores(wb, padrao) {
     const aba = re => (wb.abas.find(a => re.test(norm(a.nome))) || {}).grid;
     const I = { arquivo: wb.nome };
-    const g = (re, fn) => { const x = aba(re); return x ? fn(x) : null; };
-    I.saldos = g(/^saldos$/, saldos);
-    I.atend = g(/^cisf atendimentos$/, mensal);
-    I.urnas = g(/^cisf urnas$/, mensal);
-    I.parc = g(/^cisf parceiros$/, longa);
-    I.servParc = g(/^cisf servicos parc/, longa);
-    I.crem = g(/^eco cremacoes$/, mensal);
-    I.cer = g(/^eco cerimonial$/, mensal);
-    I.lic = g(/^eco licenciadas$/, licenciadas);
-    I.par = g(/^parametros$/, parametros) || [];
+    const g = (k, fn) => { const x = aba(ABAS[k]); return x ? fn(x) : null; };
+    I.saldos = g('saldos', x => saldos(x, padrao));
+    I.atend = g('atend', mensal); I.obitos = g('obitos', mensal); I.urnas = g('urnas', mensal);
+    I.parc = g('parc', longa); I.servParc = g('servParc', longa);
+    I.crem = g('crem', mensal); I.cer = g('cer', mensal); I.lic = g('lic', licenciadas);
+    I.par = g('par', x => parametros(x, padrao)) || [];
     return I;
   }
-  return { MESES, MES3, norm, isNum, zeros, key, deKey, num, mesDe, ehQB, lerQB, acharNo, itens, folhas, ehIndicadores, lerIndicadores };
+  function juntarIndicadores(a, b) {
+    if (!a) return b;
+    const o = { ...a, arquivo: [a.arquivo, b.arquivo].filter(Boolean).join(' + ') };
+    ['atend', 'obitos', 'urnas', 'parc', 'servParc', 'crem', 'cer', 'lic'].forEach(k => { if (b[k]) o[k] = b[k]; });
+    const s = x => (x && x.saldos) || { cisf: {}, eco: {} };
+    o.saldos = { cisf: { ...s(a).cisf, ...s(b).cisf }, eco: { ...s(a).eco, ...s(b).eco } };
+    o.par = (a.par || []).concat(b.par || []);
+    return o;
+  }
+  return { MESES, MES3, norm, isNum, zeros, key, deKey, num, mesDe, ehQB, lerQB, acharNo, itens, folhas, ehIndicadores, lerIndicadores, juntarIndicadores };
 })();
 if (typeof module !== 'undefined') module.exports = Dados;
 
@@ -733,7 +740,7 @@ if (typeof module !== 'undefined') module.exports = G;
     const pc = (v, menor) => `<td class="n p ${tom(v, menor)}">${fPc(v)}</td>`;
     const rows = L1.map(x => `<tr><td class="ic">${x.icone || ''}</td><td class="ind">${esc(x.nome)}</td>${cel(x, 'ant')}${cel(x, 'atual')}${pc(x.v1, x.menor)}${cel(x, 'orc')}${x.orc == null ? '<td></td>' : pc(x.v2, x.menor)}<td class="cm">${esc(x.coment)}</td></tr>`).join('');
     return slide(`opr-${e}`, e, NOME[e], 'OPR – One Page Report', `<table class="opr"><thead><tr><th colspan="2">Período - jan. a ${MES3[ST.ref].toLowerCase()}.</th><th>YTD ${y - 1}</th><th>YTD ${y}</th><th>Var. Anual</th><th>Orçado YTD</th><th>Orçado vs. Realizado</th><th>Comentário</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="hint no-print">Números das bases 2025 e 2026 e da planilha de apoio. Célula vazia: clique e digite. Os comentários vêm da análise do Claude e podem ser editados no Excel baixado.</p>`, { sub: NOME[e] });
+      <p class="hint no-print">Números das abas QuickBooks e operacionais de cada empresa. Célula vazia: clique e digite. Os comentários vêm da análise do Claude e podem ser editados no Excel baixado.</p>`, { sub: NOME[e] });
   }
 
   // ------------------------------------------------------------------ SALDOS
@@ -780,7 +787,8 @@ if (typeof module !== 'undefined') module.exports = G;
     const totais = ls.map(l => l ? l.total : null), v = vr(totais[12], totais[0]);
     const graf = G.colunas(J.map(rotK), series, { w: 1010, h: 360, linha: { nome: 'CISF', cor: COR.cisf, v: totais, mesma: true, destaque: true }, bwMax: 16 });
     const t = totais[12], mA = totais[11], d0 = series.map(s => ({ n: s.nome, v: s.v[12], a: s.v[0] })).sort((x, y2) => y2.v - x.v)[0];
-    const auto = [`${v < 0 ? '▼' : '▲'} ${MESES[ST.ref]}: ${fN(t)} atendimentos, ${fP(v)} vs ${rotK(J[0])} (${fN(totais[0])})`, mA != null ? `● Mês anterior: ${fN(mA)} (${fP(vr(t, mA))})` : '', d0 ? `● Maior volume: ${d0.n} com ${fN(d0.v)}` : ''];
+    const ob = lin(I().obitos, kRef()), obv = ob && ob.obitos != null ? ob.obitos : null;
+    const auto = [`${v < 0 ? '▼' : '▲'} ${MESES[ST.ref]}: ${fN(t)} atendimentos, ${fP(v)} vs ${rotK(J[0])} (${fN(totais[0])})`, mA != null ? `● Mês anterior: ${fN(mA)} (${fP(vr(t, mA))})` : '', obv ? `● Óbitos na região: ${fN(obv)} · CISF atendeu ${fPc(t / obv)}` : d0 ? `● Maior volume: ${d0.n} com ${fN(d0.v)}` : ''];
     return slide('cisf-atend', 'cisf', 'CISF', 'Atendimentos', `${v != null ? `<span class="badge ${v < 0 ? 'neg' : 'pos'}">${fP(v)}</span>` : ''}${graf}${G.legenda(series.concat([{ nome: 'CISF', cor: COR.cisf }]))}${nota('atend-n', 'CISF_OPERACAO', auto, { max: 3, faixa: true })}`);
   }
   function sEvolucao(tab, id, emp, titulo, cores) {
@@ -998,7 +1006,7 @@ if (typeof module !== 'undefined') module.exports = G;
   function pendencias() {
     const p = [], y = ST.ano;
     ['cisf', 'eco'].forEach(e => { if (!Q(e)) p.push(`QuickBooks ${NOME[e]} ${y}`); if (!Q(e, y - 1)) p.push(`QuickBooks ${NOME[e]} ${y - 1} (coluna do ano anterior do OPR)`); });
-    if (!ST.ind) { p.push('planilha "Indicadores operacionais" (saldos, atendimentos, cremações)'); return p; }
+    if (!ST.ind) { p.push('abas operacionais (Saldos, Atendimentos, Cremações…) nos arquivos das empresas'); return p; }
     const k = kRef(), m = `${MES3[ST.ref].toLowerCase()}/${y}`;
     const I1 = I();
     ['cisf', 'eco'].forEach(e => { if (!saldoCons(e, k)) p.push(`saldos bancários ${NOME[e]} de ${m}`); if (!saldoCons(e, key(y - 1, ST.ref))) p.push(`saldo ${NOME[e]} de ${MES3[ST.ref].toLowerCase()}/${y - 1} (caixa do OPR)`); });
@@ -1037,7 +1045,7 @@ if (typeof module !== 'undefined') module.exports = G;
       const S = I().saldos && I().saldos[e]; if (S) Object.entries(S).forEach(([c, M]) => { const x = M.get(kRef()); if (x && (x.obs || x.rend != null)) Lp.push(`${c}: ${x.rend != null ? `rendimento ${K(x.rend)}` : ''}${x.apl ? `, aplicação ${K(x.apl)}` : ''}${x.resg ? `, resgate ${K(x.resg)}` : ''}${x.obs ? ` (${x.obs})` : ''}`); });
     });
     const J = janela(), a = I().atend, u = I().urnas, c = I().crem, ce = I().cer;
-    if (a) { Lp.push(`\n[ATENDIMENTOS CISF ${J.map(rotK)[0]} a ${rotK(J[12])}] ${J.map(k => { const l = lin(a, k); return l ? fN(l.total) : '-'; }).join(', ')}`); const l = lin(a, kRef()); if (l) Lp.push(`mês por funerária: ${a.cols.map(x => `${x} ${fN(l.v[x])}`).join(', ')} | orçado ${fN(l.orc)} | cremados no ECO ${fN(l.eco)}${l.obitos != null ? ` | óbitos ${fN(l.obitos)}` : ''}`); Lp.push(`YTD ${y}: ${fN(somaAno(a, 'total', y))} | YTD ${y - 1}: ${fN(somaAno(a, 'total', y - 1))}`); }
+    if (a) { Lp.push(`\n[ATENDIMENTOS CISF ${J.map(rotK)[0]} a ${rotK(J[12])}] ${J.map(k => { const l = lin(a, k); return l ? fN(l.total) : '-'; }).join(', ')}`); const l = lin(a, kRef()), ob = lin(I().obitos, kRef()); if (l) Lp.push(`mês por funerária: ${a.cols.map(x => `${x} ${fN(l.v[x])}`).join(', ')} | orçado ${fN(l.orc)} | cremados no ECO ${fN(l.eco)}${(ob && ob.obitos != null) || l.obitos != null ? ` | óbitos na região ${fN(ob && ob.obitos != null ? ob.obitos : l.obitos)}` : ''}`); Lp.push(`YTD ${y}: ${fN(somaAno(a, 'total', y))} | YTD ${y - 1}: ${fN(somaAno(a, 'total', y - 1))}`); }
     if (u && a) { const lu = lin(u, kRef()), la = lin(a, kRef()); if (lu && la) Lp.push(`[URNAS DIFERENCIADAS] mês ${fN(lu.total)} = ${fPc(lu.total / la.total)} dos atendimentos (meta ${fPc(param('cisf', 'metaUrnas'))}) | ${u.cols.map(x => `${x} ${fN(lu.v[x])}`).join(', ')}`); }
     const p = I().parc && I().parc.get(kRef()); if (p) Lp.push(`[PARCEIROS] ${Object.entries(p).map(([k, v]) => `${k} ${v}`).join(', ')}`);
     if (c) { const l = lin(c, kRef()); Lp.push(`\n[CREMAÇÕES ECO ${rotK(J[0])} a ${rotK(J[12])}] ${J.map(k => { const x = lin(c, k); return x ? fN(x.total) : '-'; }).join(', ')}`); if (l) Lp.push(`mês por origem: ${c.cols.map(x => `${x} ${fN(l.v[x])}`).join(', ')} | orçado ${fN(l.orc)}`); }
@@ -1112,11 +1120,15 @@ DADOS:
     }
     for (const f of xls) {
       let wb; try { wb = await XL.abrir(f); } catch (e) { erros.push(`${f.name}: ${e.message}`); continue; }
-      const qb = wb.abas.find(Dados.ehQB);
-      if (qb) { try { const q = Dados.lerQB(qb.grid, f.name); if (!q.emp) throw new Error('não reconheci se é CISF ou Ecocrematório (título da planilha)'); ST.qb[q.emp][q.ano] = q; ST.arquivos.push({ tipo: `QuickBooks ${NOME[q.emp]} ${q.ano}`, nome: f.name }); } catch (e) { erros.push(`${f.name}: ${e.message}`); } continue; }
-      if (wb.abas.some(a => /^opr /.test(norm(a.nome)))) { ST.oprTpl = f; ST.oprTplDados = lerOprTpl(wb); ST.arquivos.push({ tipo: 'OPR (modelo da consultoria)', nome: f.name }); continue; }
-      if (Dados.ehIndicadores(wb)) { ST.ind = Dados.lerIndicadores(wb); ST.arquivos.push({ tipo: 'Indicadores operacionais', nome: f.name }); continue; }
-      erros.push(`${f.name}: não reconheci (esperava a base do QuickBooks, o OPR ou os Indicadores operacionais)`);
+      let usou = false, empArq = /(^|[^a-z])eco/i.test(f.name) ? 'eco' : /cisf/i.test(f.name) ? 'cisf' : null;
+      // uma pasta pode ter várias abas do QuickBooks (ano atual e anterior)
+      for (const qb of wb.abas.filter(Dados.ehQB)) {
+        try { const q = Dados.lerQB(qb.grid, f.name); if (!q.emp) throw new Error('não reconheci se é CISF ou Ecocrematório (título do relatório)'); q.arquivo = `${f.name} › ${qb.nome}`; ST.qb[q.emp][q.ano] = q; empArq = empArq || q.emp; usou = true; }
+        catch (e) { erros.push(`${f.name} › ${qb.nome}: ${e.message}`); }
+      }
+      if (wb.abas.some(a => /^opr /.test(norm(a.nome)))) { ST.oprTpl = f; ST.oprTplDados = lerOprTpl(wb); usou = true; }
+      if (Dados.ehIndicadores(wb)) { ST.ind = Dados.juntarIndicadores(ST.ind, Dados.lerIndicadores(wb, empArq || 'cisf')); usou = true; }
+      if (!usou) erros.push(`${f.name}: não reconheci (esperava as abas do QuickBooks e as abas operacionais)`);
     }
     const anos = [...Object.keys(ST.qb.cisf), ...Object.keys(ST.qb.eco)].map(Number);
     if (anos.length) {
@@ -1156,7 +1168,8 @@ DADOS:
     const y = ST.ano;
     let h = `<div class="st-h">O que foi lido</div>`;
     ['cisf', 'eco'].forEach(e => [y, y - 1].forEach(a => { if (a) { const q = Q(e, a); h += st(!!q, `QuickBooks ${NOME[e]} ${a}`, q ? q.arquivo : 'não encontrado'); } }));
-    h += st(!!ST.ind, 'Indicadores operacionais', ST.ind ? ST.ind.arquivo : 'solte a planilha de saldos/atendimentos/cremações');
+    const ab = [['saldos', 'Saldos'], ['atend', 'Atendimentos'], ['obitos', 'Óbitos'], ['urnas', 'Urnas'], ['parc', 'Parceiros'], ['crem', 'Cremações'], ['cer', 'Cerimonial'], ['lic', 'Licenciadas']].filter(([k]) => ST.ind && ST.ind[k] && (!ST.ind[k].linhas || ST.ind[k].linhas.size) && (k !== 'saldos' || Object.keys(ST.ind.saldos.cisf).length + Object.keys(ST.ind.saldos.eco).length));
+    h += st(!!ST.ind, 'Abas operacionais', ST.ind ? ab.map(x => x[1]).join(', ') : 'não encontrei as abas Saldos, Atendimentos, Cremações…');
     if (ST.oprTpl) h += st(true, 'OPR da consultoria (opcional)', ST.oprTpl.name + ' · os números são gravados nele');
     if (ST.imgs.length) h += st(true, `${ST.imgs.length} imagem(ns)`, ST.imgs.map(i => `${NOME[i.emp]}: ${i.titulo}`).join(' · '));
     if (erros.length) h += `<div class="st warn"><b>⚠ Não consegui ler</b>${erros.map(x => `<small>${esc(x)}</small>`).join('')}</div>`;
