@@ -155,7 +155,7 @@ body.apresentando #pctrl:hover{opacity:1}#ptit{color:var(--ink2);max-width:320px
   <aside>
     <div id="status"><p class="hint">Nenhum arquivo carregado.</p></div>
     <h5>Mês de referência</h5><select id="sel-mes"><option>—</option></select>
-    <p class="hint">Sai sozinho pela data de exportação do QuickBooks (mês anterior). Troque se precisar.</p>
+    <p class="hint">Sai sozinho: último mês com a coluna <b>Real</b> preenchida no QuickBooks. O mês em que o relatório foi exportado fica de fora, porque ainda está em andamento. Troque se precisar.</p>
     <h5>Data da reunião (capa)</h5><input id="reuniao" type="datetime-local">
     <h5>Contexto do mês <small id="ctx-n" style="float:right;font-weight:400">0/2000</small></h5>
     <textarea id="ctx" maxlength="2000" placeholder="O que aconteceu no mês? Ex.: rescisão do Wilton (R$ 11 mil); manutenção da Scudo 2301 (pneu); filtros do forno parcelados em 2x de R$ 1.620."></textarea>
@@ -165,7 +165,7 @@ body.apresentando #pctrl:hover{opacity:1}#ptit{color:var(--ink2);max-width:320px
     <button class="bt" id="limpar-img" type="button">Tirar imagens</button>
     <h5 class="so-pronto">Sumário</h5><nav id="indice"></nav>
     <p class="hint">Os arquivos são lidos só neste navegador. O único dado que sai daqui é o texto que você mesmo cola no Claude.</p>
-    <p class="hint" style="opacity:.7">Versão 26/11/2026 16:27</p>
+    <p class="hint" style="opacity:.7">Versão 03/12/2026 10:38</p>
   </aside>
   <main>
     <div id="drop">
@@ -233,7 +233,29 @@ const XL = (() => {
   const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
   const unesc = s => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, g) => g[0] === '#' ? String.fromCodePoint(g[1] === 'x' || g[1] === 'X' ? parseInt(g.slice(2), 16) : parseInt(g.slice(1), 10)) : (ENT[g] || m));
   const colIdx = ref => { let c = 0; for (const ch of ref) { const k = ch.charCodeAt(0); if (k < 65 || k > 90) break; c = c * 26 + (k - 64); } return c - 1; };
+  // ---------------------------------------------------------------- fórmulas simples (QuickBooks bruto grava tudo como fórmula, sem valor calculado)
+  // aceita: números, referências (B8, $AA$12), + - * /, parênteses. Outras fórmulas (SE, SOMA…) ficam com o valor gravado.
+  function avaliarFormulas(grid, forms) {
+    if (!forms.size) return;
+    const memo = new Map(), andando = new Set();
+    const valor = (r, c) => { const k = r + ',' + c; if (forms.has(k)) return calc(k); const v = grid[r] && grid[r][c]; return typeof v === 'number' ? v : (v == null || v === '' ? 0 : NaN); };
+    function calc(k) {
+      if (memo.has(k)) return memo.get(k);
+      if (andando.has(k)) return NaN; andando.add(k);
+      const f = forms.get(k); let res = NaN;
+      if (/^[\s\d.+\-*/()$A-Z]+$/.test(f.src)) {
+        const tk = f.src.replace(/\s+/g, '').match(/\$?[A-Z]{1,3}\$?\d+|\d+(?:\.\d+)?(?:E[+-]?\d+)?|[-+*/()]/g) || []; let i = 0;
+        const prim = () => { const t = tk[i++]; if (t === '(') { const v = soma(); i++; return v; } if (t === '-') return -prim(); if (t === '+') return prim(); if (/^\d/.test(t)) return parseFloat(t); const m = /^\$?([A-Z]{1,3})\$?(\d+)$/.exec(t || ''); if (!m) return NaN; let cc = 0; for (const ch of m[1]) cc = cc * 26 + ch.charCodeAt(0) - 64; return valor(+m[2] - 1, cc - 1); };
+        const prod = () => { let v = prim(); while (tk[i] === '*' || tk[i] === '/') { const o = tk[i++], w = prim(); v = o === '*' ? v * w : v / w; } return v; };
+        const soma = () => { let v = prod(); while (tk[i] === '+' || tk[i] === '-') { const o = tk[i++], w = prod(); v = o === '+' ? v + w : v - w; } return v; };
+        try { res = soma(); if (i < tk.length) res = NaN; } catch (e) { res = NaN; }
+      }
+      andando.delete(k); memo.set(k, res); return res;
+    }
+    forms.forEach((f, k) => { const v = calc(k); if (isFinite(v)) { const [r, c] = k.split(',').map(Number); (grid[r] = grid[r] || [])[c] = Math.round(v * 100) / 100; } });
+  }
   function parseSheetXml(xml, shared) {
+    const forms = new Map();
     const grid = [], rowRe = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g, cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
     let m, autoR = 0;
     while ((m = rowRe.exec(xml))) {
@@ -246,9 +268,11 @@ const XL = (() => {
         const t = (/\bt="(\w+)"/.exec(c[1]) || [])[1]; let val = null;
         if (t === 'inlineStr') val = unesc((c[2].match(/<t[^>]*>([\s\S]*?)<\/t>/g) || []).map(x => x.replace(/<[^>]+>/g, '')).join(''));
         else { const vm = /<v>([\s\S]*?)<\/v>/.exec(c[2]); if (vm) { if (t === 's') val = shared[+vm[1]]; else if (t === 'str') val = unesc(vm[1]); else if (t === 'b') val = vm[1] === '1'; else if (t === 'e') val = null; else { const f = parseFloat(vm[1]); val = isFinite(f) ? f : unesc(vm[1]); } } }
+        const fm = /<f(?:\s[^>]*)?>([\s\S]*?)<\/f>/.exec(c[2]); if (fm && fm[1].trim()) forms.set(r + ',' + ci, { src: unesc(fm[1]).replace(/^=/, '') });
         if (val !== null && val !== '') row[ci] = val;
       }
     }
+    avaliarFormulas(grid, forms);
     return grid;
   }
   /** abre um .xlsx → { nome, abas:[{nome, grid, oculta}] } */
@@ -334,12 +358,12 @@ const Dados = (() => {
     // a coluna do orçamento é a que vem depois do "Real"
     const sub = grid[hr + 1] || [];
     const colOrc = cols.map(c => { for (let k = c + 1; k < c + 4; k++) if (/^or/.test(norm(sub[k]))) return k; return c + 1; });
-    const rows = []; let exportado = null;
+    const rows = []; let exportado = null, regime = null;
     for (let r = hr + 2; r < grid.length; r++) {
       const row = grid[r]; if (!row) continue;
       const raw = row[0]; if (typeof raw !== 'string' || !raw.trim()) continue;
       const dt = /\b([a-z]{3})\w* (\d{1,2}), (\d{4})/i.exec(raw); // rodapé: "terça-feira, nov 10, 2026 08:12 ..."
-      if (dt && ABR[norm(dt[1])] != null && raw.length > 25) { exportado = key(+dt[3], ABR[norm(dt[1])]); continue; }
+      if (dt && ABR[norm(dt[1])] != null && raw.length > 25) { exportado = key(+dt[3], ABR[norm(dt[1])]); if (/competencia/.test(norm(raw))) regime = 'competencia'; else if (/caixa/.test(norm(raw))) regime = 'caixa'; continue; }
       const nivel = Math.round((raw.length - raw.replace(/^\s+/, '').length) / 3);
       const pega = cs => Array.from({ length: 12 }, (_, m) => cs[m] != null && isNum(row[cs[m]]) ? row[cs[m]] : 0);
       const tem = cols.some((c, m) => c != null && (isNum(row[c]) || isNum(row[colOrc[m]])));
@@ -347,7 +371,12 @@ const Dados = (() => {
     }
     // meses com coluna no relatório
     const flat = new Map(); rows.forEach(r => { const k = norm(r.nome); if (!flat.has(k)) flat.set(k, r); });
-    return { emp, titulo, ano, rows, flat, arvore: arvore(rows), exportado, arquivo };
+    const cont = Array.from({ length: 12 }, (_, m) => rows.filter(r => !/^total|total$|^lucro|^despesa total|^outras receitas liquidas/i.test(r.nome) && Math.abs(r.real[m]) > 0.004).length);
+    const cheio = Math.max(1, ...cont), exp = exportado != null ? deKey(exportado) : null;
+    // mês fechado = Real preenchido e anterior ao mês em que o relatório foi exportado
+    const preenchido = cont.map((n, m) => n >= cheio * 0.5 && !(exp && ano && (exp.y < ano || (exp.y === ano && m >= exp.m))));
+    let ultimo = -1; preenchido.forEach((p, m) => { if (p) ultimo = m; });
+    return { emp, titulo, ano, rows, flat, arvore: arvore(rows), exportado, regime, arquivo, contas: cont, preenchido, ultimoReal: ultimo };
   }
   // hierarquia pela indentação; "Total X" fecha o grupo X e dá o valor dele
   function arvore(rows) {
@@ -462,7 +491,155 @@ const Dados = (() => {
     o.par = (a.par || []).concat(b.par || []);
     return o;
   }
-  return { MESES, MES3, norm, isNum, zeros, key, deKey, num, mesDe, ehQB, lerQB, acharNo, itens, folhas, ehIndicadores, lerIndicadores, juntarIndicadores };
+
+
+  // ---------------------------------------------------------------- Controle de Atendimentos Cremação (ECO): aba BASE TOTAL, uma linha por cremação
+  const SOCIA = { baldocchi: 'Baldocchi', nicacio: 'Nicácio', ideal: 'Ideal' };
+  function acharCab(g, res, max = 8) { for (let r = 0; r < Math.min(g.length, max); r++) { const h = (g[r] || []).map(norm); if (res.every(re => h.some(v => re.test(v)))) return { r, h }; } return null; }
+  const ehCremacao = wb => wb.abas.some(a => /base total/.test(norm(a.nome)) && acharCab(a.grid, [/^empresa$/, /^data$/, /^cremacao$/]));
+  function lerCremacao(wb) {
+    const a = wb.abas.find(x => /base total/.test(norm(x.nome))), cab = acharCab(a.grid, [/^empresa$/, /^data$/, /^cremacao$/]);
+    const ix = re => cab.h.findIndex(v => re.test(v)), iE = ix(/^empresa$/), iD = ix(/^data$/), iT = ix(/^formula busca 2$/), iC = ix(/^cerimonia$/);
+    const ls = [];
+    for (let r = cab.r + 1; r < a.grid.length; r++) { const row = a.grid[r] || [], k = mesDe(row[iD]); if (k == null || !row[iE]) continue; ls.push({ k, emp: String(row[iE]).trim(), e: norm(row[iE]), tipo: norm(row[iT]), cer: typeof row[iC] === 'number' ? row[iC] > 0 : !!String(row[iC] || '').trim() }); }
+    // classificação: sócia pelo nome; senão a coluna da planilha; senão como a funerária foi classificada antes
+    const hist = {}; ls.forEach(x => { if (/^(licenciados|particular)$/.test(x.tipo)) { const h = hist[x.e] = hist[x.e] || {}; h[x.tipo] = (h[x.tipo] || 0) + 1; } });
+    const semClasse = new Set();
+    const origem = x => { if (SOCIA[x.e]) return SOCIA[x.e]; if (/^(licenciados|particular)$/.test(x.tipo)) return x.tipo === 'particular' ? 'Particular' : 'Licenciados'; const h = hist[x.e]; if (h) return (h.particular || 0) > (h.licenciados || 0) ? 'Particular' : 'Licenciados'; semClasse.add(x.emp); return 'Licenciados'; };
+    const cols = ['Baldocchi', 'Nicácio', 'Ideal', 'Licenciados', 'Particular'];
+    const tab = () => ({ cols: cols.slice(), linhas: new Map(), extras: [] });
+    const crem = tab(), cer = tab(), lic = [], porFun = new Map();
+    ls.forEach(x => {
+      const o = origem(x);
+      [[crem, true], [cer, x.cer]].forEach(([t, ok]) => { if (!ok) return; const l = t.linhas.get(x.k) || { v: Object.fromEntries(cols.map(c => [c, 0])), total: 0, algum: true }; l.v[o]++; l.total++; t.linhas.set(x.k, l); });
+      if (!SOCIA[x.e]) { const kk = x.k + '|' + x.e; const f = porFun.get(kk) || { k: x.k, fun: x.emp, nao: o === 'Particular', crem: 0, cer: 0 }; f.crem++; if (x.cer) f.cer++; porFun.set(kk, f); }
+    });
+    porFun.forEach(f => lic.push(f));
+    const ultimo = ls.length ? Math.max(...ls.map(x => x.k)) : null;
+    return { tipo: 'cremacao', emp: 'eco', arquivo: wb.nome, crem, cer, lic, semClasse: [...semClasse], ultimo };
+  }
+  // ---------------------------------------------------------------- Controle de Urnas Diferenciadas (CISF): aba com "Urnas # | Ideal | Baldocchi | Nicácio | Total"
+  const ehUrnasControle = wb => wb.abas.some(a => acharCab(a.grid, [/^urnas$/, /^ideal$/, /^baldocchi$/, /^nicacio$/], 6));
+  function lerUrnasControle(wb) {
+    const urnas = new Map(); let ultimo = null;
+    wb.abas.forEach(a => {
+      const cab = acharCab(a.grid, [/^urnas$/, /^ideal$/, /^baldocchi$/, /^nicacio$/], 6); if (!cab) return;
+      const cM = cab.h.findIndex(v => /^urnas$/.test(v)), fs = ['ideal', 'baldocchi', 'nicacio'].map(n => ({ n, c: cab.h.indexOf(n) }));
+      for (let r = cab.r + 1; r < a.grid.length; r++) { const row = a.grid[r] || [], k = mesDe(row[cM]); if (k == null) continue; const u = {}; fs.forEach(f => { if (typeof row[f.c] === 'number') u[f.n] = row[f.c]; }); if (Object.keys(u).length) { urnas.set(k, u); ultimo = Math.max(ultimo ?? k, k); } }
+    });
+    return { tipo: 'urnas', emp: 'cisf', arquivo: wb.nome, urnas, ultimo };
+  }
+  // ---------------------------------------------------------------- Exportação de parceiras (CISF): linhas Funerária | Mês | Descrição, ou tabela funerária × mês
+  const ehParceiras = wb => wb.abas.some(a => acharCab(a.grid, [/^funeraria$/, /^mes$/, /^descricao$/]));
+  function lerParceiras(wb) {
+    const parc = new Map(), serv = new Map(); let ultimo = null;
+    wb.abas.forEach(a => {
+      const cab = acharCab(a.grid, [/^funeraria$/, /^mes$/, /^descricao$/]); if (!cab) return;
+      const iF = cab.h.indexOf('funeraria'), iM = cab.h.indexOf('mes'), iD = cab.h.indexOf('descricao');
+      for (let r = cab.r + 1; r < a.grid.length; r++) {
+        const row = a.grid[r] || [], k = mesDe(row[iM]); if (k == null || !row[iF]) continue;
+        const f = String(row[iF]).trim().toUpperCase(), m = parc.get(k) || {}; m[f] = (m[f] || 0) + 1; parc.set(k, m);
+        const d = String(row[iD] || '').trim(); if (d) { const s = serv.get(k) || {}; s[d] = (s[d] || 0) + 1; serv.set(k, s); }
+        ultimo = Math.max(ultimo ?? k, k);
+      }
+    });
+    // tabela dinâmica (funerária nas linhas, meses no cabeçalho) completa os meses que faltarem
+    wb.abas.forEach(a => {
+      const g = a.grid || []; const hr = g.findIndex(r => r && r.filter(v => mesDe(v) != null && typeof v === 'number').length >= 3); if (hr < 0) return;
+      const cols = g[hr].map(v => typeof v === 'number' ? mesDe(v) : null);
+      for (let r = hr + 1; r < g.length; r++) { const row = g[r] || [], nome = row.find(v => typeof v === 'string'); if (!nome || /total/i.test(nome)) continue; cols.forEach((k, c) => { if (k == null || typeof row[c] !== 'number' || (parc.has(k) && parc.get(k).__fonte !== 'pivo')) return; const m = parc.get(k) || { __fonte: 'pivo' }; m[nome.trim().toUpperCase()] = row[c]; parc.set(k, m); ultimo = Math.max(ultimo ?? k, k); }); }
+    });
+    parc.forEach(m => { delete m.__fonte; });
+    return { tipo: 'parceiras', emp: 'cisf', arquivo: wb.nome, parc, servParc: serv, ultimo };
+  }
+  // ---------------------------------------------------------------- Fechamento de Faturamento (CISF)
+  const MESES_N = { janeiro: 0, fevereiro: 1, marco: 2, abril: 3, maio: 4, junho: 5, julho: 6, agosto: 7, setembro: 8, outubro: 9, novembro: 10, dezembro: 11 };
+  const URNA_PADRAO = /plano|alca dura|infantil|caixa de ossos|zinco/;
+  const ehFechamento = wb => wb.abas.some(a => (a.grid || []).slice(0, 6).some(r => (r || []).some(v => /^fechamento de faturamento/.test(norm(v)))));
+  function lerFechamento(wb) {
+    const F = { arquivo: wb.nome, emp: 'cisf', atend: new Map(), urnas: new Map(), eco: new Map(), saldo: null, mes: null, cols: [] };
+    // mês do fechamento: "NOVEMBRO 2026"
+    wb.abas.forEach(a => (a.grid || []).slice(0, 6).forEach(r => (r || []).forEach(v => { const m = /^([a-z]+) (\d{4})$/.exec(norm(v)); if (m && MESES_N[m[1]] != null && F.mes == null) F.mes = key(+m[2], MESES_N[m[1]]); })));
+    // Capa: blocos ANO | MÊS | funerárias… | TOTAL (um bloco por ano, lado a lado)
+    wb.abas.forEach(a => {
+      const g = a.grid || []; const hr = g.findIndex(r => r && r.some(v => norm(v) === 'ano') && r.some(v => norm(v) === 'total'));
+      if (hr < 0) return;
+      const h = g[hr]; h.forEach((v, c0) => {
+        if (norm(v) !== 'ano') return;
+        const cols = []; let cT = -1; for (let c = c0 + 2; c < h.length; c++) { const n = norm(h[c]); if (!n) break; if (n === 'total') { cT = c; break; } cols.push({ c, nome: n }); }
+        let ano = null;
+        for (let r = hr + 1; r < g.length; r++) {
+          const row = g[r] || [];
+          if (typeof row[c0] === 'number') ano = row[c0]; else if (/^\d{4}$/.test(String(row[c0] || '').trim())) ano = +row[c0];
+          const m = ABR[norm(row[c0 + 1]).slice(0, 3)]; if (ano == null || m == null) { if (/total/.test(norm(row[c0]))) break; continue; }
+          const v = {}; cols.forEach(cl => { if (typeof row[cl.c] === 'number') v[cl.nome] = row[cl.c]; });
+          const tot = typeof row[cT] === 'number' ? row[cT] : Object.values(v).reduce((x, y) => x + y, 0);
+          if (tot > 0) F.atend.set(key(ano, m), { v, total: tot });
+        }
+        cols.forEach(cl => { if (!F.cols.includes(cl.nome)) F.cols.push(cl.nome); });
+      });
+    });
+    // urnas diferenciadas: abas por funerária com "Detalhamento das Urnas"
+    if (F.mes != null) {
+      const u = {};
+      wb.abas.forEach(a => {
+        const n = norm(a.nome); if (a.oculta || n === 'cisf' || n === 'capa') return;
+        const g = a.grid || []; const ini = g.findIndex(r => r && r.some(v => /^modelo$/.test(norm(v)))); if (ini < 0) return;
+        const cM = g[ini].findIndex(v => /^modelo$/.test(norm(v))); let dif = 0, tot = 0;
+        for (let r = ini + 1; r < g.length; r++) { const row = g[r] || [], mo = row[cM], q = row[cM + 1]; if (/^total/.test(norm(mo))) break; if (!mo || typeof q !== 'number' || !q) continue; tot += q; if (!URNA_PADRAO.test(norm(mo))) dif += q; }
+        if (tot) u[n] = dif;
+      });
+      if (Object.keys(u).length) F.urnas.set(F.mes, u);
+    }
+    // cremados no ECO: tabela MÊS | CISF | ECO | % (aba oculta)
+    wb.abas.forEach(a => { const g = a.grid || []; const hr = g.findIndex(r => r && r.some(v => norm(v) === 'eco') && r.some(v => norm(v) === 'cisf')); if (hr < 0) return; const h = g[hr], cM = h.findIndex(v => norm(v) === 'mes'), cE = h.findIndex(v => norm(v) === 'eco'); if (cM < 0) return; for (let r = hr + 1; r < g.length; r++) { const row = g[r] || [], k = mesDe(row[cM]); if (k != null && typeof row[cE] === 'number') F.eco.set(k, row[cE]); } });
+    // extrato bancário do mês: saldo inicial e final
+    const ab = wb.abas.find(a => /saldo bancario|extrato/.test(norm(a.nome)));
+    if (ab && F.mes != null) {
+      const g = ab.grid, hr = g.findIndex(r => r && r.some(v => /^valor/.test(norm(v))) && r.some(v => /^saldo/.test(norm(v))));
+      if (hr >= 0) {
+        const h = g[hr], cV = h.findIndex(v => /^valor/.test(norm(v))), cS = h.findIndex(v => /^saldo/.test(norm(v))), ls = [];
+        for (let r = hr + 1; r < g.length; r++) { const row = g[r] || []; if (typeof row[cV] === 'number' && typeof row[cS] === 'number') ls.push({ v: row[cV], s: row[cS] }); }
+        const soma = ls.reduce((x, y) => x + y.v, 0), sald = ls.map(x => x.s);
+        // saldo inicial = (saldo − valor) do 1º lançamento; confere com: inicial + soma dos lançamentos = um dos saldos (o final)
+        const ini = ls.map(x => x.s - x.v).find(i => sald.some(sv => Math.abs(i + soma - sv) < 0.02));
+        if (ini != null) { const conta = (() => { const t = (g[0] || []).map(String).join(' '); const m = /conta\s+(\d+)/i.exec(t); return m ? m[1] : ''; })(); F.saldo = { k: F.mes, ini: Math.round(ini * 100) / 100, fim: Math.round((ini + soma) * 100) / 100, conta }; }
+      }
+    }
+    return F;
+  }
+  // completa as abas operacionais com o fechamento (o que foi digitado nas abas tem prioridade)
+  function aplicarFechamentos(I, fechs) {
+    if (!fechs || !fechs.length) return I;
+    const O = I ? { ...I } : { saldos: { cisf: {}, eco: {} }, par: [] };
+    const canon = (tab, n) => (tab && tab.cols.find(c => norm(c) === n)) || ({ baldocchi: 'Baldocchi', nicacio: 'Nicácio', ideal: 'Ideal' }[n] || n.toUpperCase());
+    const copia = tab => tab ? { cols: tab.cols.slice(), linhas: new Map([...tab.linhas].map(([k, l]) => [k, { ...l, v: { ...l.v } }])), extras: tab.extras || [] } : { cols: [], linhas: new Map(), extras: [] };
+    O.atend = copia(I && I.atend); O.urnas = copia(I && I.urnas);
+    O.saldos = { cisf: { ...((I && I.saldos) || {}).cisf }, eco: { ...((I && I.saldos) || {}).eco } };
+    const longaFill = (dest, src) => { const out = new Map(dest || []); (src || new Map()).forEach((m, k) => { if (!out.has(k)) out.set(k, m); }); return out; };
+    const mensalFill = (dest, src) => { const out = dest ? { cols: dest.cols.slice(), linhas: new Map(dest.linhas), extras: dest.extras || [] } : { cols: src.cols.slice(), linhas: new Map(), extras: [] }; src.cols.forEach(c => { if (!out.cols.includes(c)) out.cols.push(c); }); src.linhas.forEach((l, k) => { const d = out.linhas.get(k); if (!d) out.linhas.set(k, { ...l, v: { ...l.v } }); else { const n = { ...d, v: { ...d.v } }; Object.entries(l.v).forEach(([c, q]) => { if (n.v[c] == null) n.v[c] = q; }); if (n.total == null) n.total = l.total; out.linhas.set(k, n); } }); return out; };
+    fechs.filter(F => F.tipo === 'cremacao').forEach(F => { O.crem = mensalFill(O.crem, F.crem); O.cer = mensalFill(O.cer, F.cer); if (!O.lic) O.lic = F.lic; });
+    fechs.filter(F => F.tipo === 'parceiras').forEach(F => { O.parc = longaFill(O.parc, F.parc); O.servParc = longaFill(O.servParc, F.servParc); });
+    fechs.filter(F => F.tipo === 'urnas').forEach(F => F.urnas.forEach((u, k) => { if (!O.urnas.linhas.has(k)) { const l = { v: {}, total: 0, algum: true }; Object.entries(u).forEach(([n, q]) => { const c = canon(O.urnas, n); if (!O.urnas.cols.includes(c)) O.urnas.cols.push(c); l.v[c] = q; l.total += q; }); O.urnas.linhas.set(k, l); } }));
+    fechs.filter(F => !F.tipo).forEach(F => {
+      F.atend.forEach((x, k) => {
+        const l = O.atend.linhas.get(k) || { v: {}, total: null, orc: null, eco: null, algum: true };
+        Object.entries(x.v).forEach(([n, q]) => { const c = canon(O.atend, n); if (!O.atend.cols.includes(c)) O.atend.cols.push(c); if (l.v[c] == null) l.v[c] = q; });
+        if (l.total == null) l.total = x.total; O.atend.linhas.set(k, l);
+      });
+      F.eco.forEach((q, k) => { const l = O.atend.linhas.get(k); if (l && l.eco == null) l.eco = q; });
+      F.urnas.forEach((u, k) => {
+        const l = O.urnas.linhas.get(k) || { v: {}, total: null, algum: true };
+        Object.entries(u).forEach(([n, q]) => { const c = canon(O.urnas, n); if (!O.urnas.cols.includes(c)) O.urnas.cols.push(c); if (l.v[c] == null) l.v[c] = q; });
+        l.total = Object.values(l.v).reduce((a, b) => a + b, 0); O.urnas.linhas.set(k, l);
+      });
+      if (F.saldo) { const nome = Object.keys(O.saldos.cisf).find(c => /santander/i.test(c)) || 'Santander'; const M = new Map(O.saldos.cisf[nome] || []); if (!M.has(F.saldo.k)) M.set(F.saldo.k, { ini: F.saldo.ini, fim: F.saldo.fim, obs: '' }); O.saldos.cisf[nome] = M; }
+    });
+    if (O.atend && !O.atend.linhas.size) O.atend = (I && I.atend) || null; if (O.urnas && !O.urnas.linhas.size) O.urnas = (I && I.urnas) || null;
+    O.fechamentos = fechs.map(f => f.arquivo);
+    return O;
+  }
+  return { MESES, MES3, norm, isNum, zeros, key, deKey, num, mesDe, ehQB, lerQB, acharNo, itens, folhas, ehIndicadores, lerIndicadores, juntarIndicadores, ehFechamento, lerFechamento, aplicarFechamentos, ehCremacao, lerCremacao, ehUrnasControle, lerUrnasControle, ehParceiras, lerParceiras };
 })();
 if (typeof module !== 'undefined') module.exports = Dados;
 
@@ -615,7 +792,7 @@ if (typeof module !== 'undefined') module.exports = G;
   const { MESES, MES3, norm, key, deKey, zeros } = Dados, esc = G.esc, $ = s => document.querySelector(s);
   const A = window.RF_ASSETS || {};
   const CLAUDE_URL = 'https://claude.ai/new';
-  const ST = { qb: { cisf: {}, eco: {} }, ind: null, ano: null, ref: null, refAuto: null, ia: {}, edit: {}, ctx: '', oprTpl: null, oprTplDados: null, imgs: [], logos: { cisf: A.cisfLogo || '', eco: A.ecoLogo || '' }, reuniao: '', imprimir: false, opMan: {}, arquivos: [] };
+  const ST = { qb: { cisf: {}, eco: {} }, ind: null, indEff: null, fechs: [], ignorados: [], ano: null, ref: null, refAuto: null, ia: {}, edit: {}, ctx: '', oprTpl: null, oprTplDados: null, imgs: [], logos: { cisf: A.cisfLogo || '', eco: A.ecoLogo || '' }, reuniao: '', imprimir: false, opMan: {}, arquivos: [] };
   const COR = { prev: '#4472C4', real: '#ED7D31', ecoPrev: '#A9D18E', ecoReal: '#548235', cisf: '#2E9BD6', cinza: '#A5A5A5', amarelo: '#FFC000', navy: '#1F4E79', verde: '#548235' };
   const PAL = ['#C00000', '#0070C0', '#00B050', '#FFC000', '#7030A0', '#ED7D31', '#2E9BD6', '#A5A5A5', '#8FAADC', '#C55A11', '#70AD47', '#264478', '#FF66CC', '#7F6000'];
   const corFun = (nome, i) => /baldoc/i.test(nome) ? '#C00000' : /nic[aá]cio/i.test(nome) ? '#0070C0' : /ideal/i.test(nome) ? '#00B050' : /licenc/i.test(nome) ? '#FFC000' : /partic/i.test(nome) ? '#7030A0' : PAL[(i + 5) % PAL.length];
@@ -644,13 +821,17 @@ if (typeof module !== 'undefined') module.exports = G;
   const janela = (n = 13) => Array.from({ length: n }, (_, i) => kRef() - n + 1 + i);
   const rotK = k => { const d = deKey(k); return `${MES3[d.m].toLowerCase()}/${String(d.y).slice(2)}`; };
   const diasMes = k => { const d = deKey(k); return new Date(Date.UTC(d.y, d.m + 1, 0)).getUTCDate(); };
-  const I = () => ST.ind || {};
+  const I = () => ST.indEff || ST.ind || {};
   const lin = (tab, k) => tab && tab.linhas.get(k);
   // soma jan..ref de um ano (null se faltar algum mês)
   const somaAno = (tab, campo, y, r = ST.ref) => { if (!tab) return null; let s = 0; for (let m = 0; m <= r; m++) { const l = tab.linhas.get(key(y, m)); const v = l ? (campo === 'total' ? l.total : campo in l ? l[campo] : l.v[campo]) : null; if (v == null) return null; s += v; } return s; };
   const param = (e, campo, k = kRef()) => { const p = (I().par || []).filter(x => x.emp === e && x.k <= k && x[campo] != null).sort((a, b) => b.k - a.k)[0]; return p ? p[campo] : null; };
   const paramExato = (e, campo, k) => { const p = (I().par || []).find(x => x.emp === e && x.k === k && x[campo] != null); return p ? p[campo] : null; };
-  function saldoCons(e, k) { const S = I().saldos && I().saldos[e]; if (!S) return null; let ini = 0, fim = 0, n = 0; Object.values(S).forEach(M => { const x = M.get(k); if (x) { ini += x.ini || 0; fim += x.fim || 0; n++; } }); return n ? { ini, fim } : null; }
+  // consolidado do mês; se uma conta que tinha saldo no mês anterior não tem este mês, o consolidado fica incompleto (null)
+  function contasFaltando(e, k) { const S = I().saldos && I().saldos[e]; if (!S) return []; return Object.entries(S).filter(([c, M]) => !/so total/.test(norm(c)) && !M.has(k) && M.has(k - 1)).map(([c]) => c); }
+  // o caixa veio só do extrato do fechamento (uma conta), sem as demais contas da empresa
+  function soExtrato(e) { const S = I().saldos && I().saldos[e]; if (!S || !ST.fechs.some(F => F.saldo) || e !== 'cisf') return null; const cs = Object.keys(S).filter(c => !/so total/.test(norm(c))); return cs.length === 1 && !(ST.ind && ST.ind.saldos && ST.ind.saldos[e] && Object.keys(ST.ind.saldos[e]).length) ? cs[0] : null; }
+  function saldoCons(e, k) { const S = I().saldos && I().saldos[e]; if (!S) return null; if (contasFaltando(e, k).length) return null; let ini = 0, fim = 0, n = 0; Object.values(S).forEach(M => { const x = M.get(k); if (x) { ini += x.ini || 0; fim += x.fim || 0; n++; } }); return n ? { ini, fim } : null; }
 
   // ------------------------------------------------------------------ esqueleto do slide
   let pagina = 0;
@@ -702,7 +883,8 @@ if (typeof module !== 'undefined') module.exports = G;
     const y = ST.ano, r = ST.ref, out = [];
     const put = (k, nome, ant, atual, orc, o = {}) => { const man = ST.opMan[e + '|' + k] || {}; const x = { k, nome, ant, atual, orc, ...o }; ['ant', 'atual', 'orc'].forEach(c => { if (c in man) x[c] = man[c]; }); out.push(x); };
     const c0 = saldoCons(e, key(y - 1, r)), c1 = saldoCons(e, key(y, r));
-    put('caixa', 'Caixa Disponível (R$)', c0 && c0.fim, c1 && c1.fim, null, { icone: '💰' });
+    const soExt = soExtrato(e);
+    put('caixa', soExt ? `Caixa Disponível (R$) – só ${soExt}` : 'Caixa Disponível (R$)', c0 && c0.fim, c1 && c1.fim, null, { icone: '💰' });
     [['REC', 'Receita Operacional (R$)', '📈'], ['CV', 'Custos Variáveis (R$)', '🔁', true], ['DV', 'Despesas Variáveis (R$)', '🧾', true], ['DF', 'Despesas Fixas (R$)', '🏢', true], ['RO', 'Resultado Operacional (R$)', '📊']].forEach(([k, n, ic, menor]) =>
       put(k, n, tot(e, k, 'real', 'ytd', y - 1), tot(e, k, 'real', 'ytd', y), tot(e, k, 'orc', 'ytd', y), { icone: ic, menor }));
     const ro = out.find(x => x.k === 'RO');
@@ -814,11 +996,13 @@ if (typeof module !== 'undefined') module.exports = G;
   }
   function sParceiros() {
     const p = I().parc; if (!p) return '';
-    const J = janela(), nomes = [...new Set(J.flatMap(k => Object.keys(p.get(k) || {})))];
-    if (!nomes.length) return '';
-    nomes.sort((a, b) => /outras/i.test(a) - /outras/i.test(b) || J.reduce((s, k) => s + ((p.get(k) || {})[b] || 0), 0) - J.reduce((s, k) => s + ((p.get(k) || {})[a] || 0), 0));
-    const series = nomes.map((n, i) => ({ nome: n, cor: /outras/i.test(n) ? '#FFFF00' : PAL[i % PAL.length], v: J.map(k => (p.get(k) || {})[n] || null) }));
-    const totais = J.map(k => Object.values(p.get(k) || {}).reduce((a, b) => a + b, 0));
+    const J = janela(), vol = {}; J.forEach(k => Object.entries(p.get(k) || {}).forEach(([n, q]) => { vol[n] = (vol[n] || 0) + q; }));
+    let nomes = Object.keys(vol).filter(n => !/^outras$/i.test(n)).sort((a, b) => vol[b] - vol[a]);
+    if (!nomes.length && !vol.OUTRAS) return '';
+    const top = nomes.slice(0, 8), grupo = n => top.includes(n) ? n : 'OUTRAS';
+    const mesV = k => { const m = p.get(k); if (!m) return null; const o = {}; Object.entries(m).forEach(([n, q]) => { const g = grupo(n); o[g] = (o[g] || 0) + q; }); return o; };
+    const series = top.concat(['OUTRAS']).map((n, i) => ({ nome: n === 'OUTRAS' ? 'OUTRAS' : n, cor: n === 'OUTRAS' ? '#FFD966' : PAL[i % PAL.length], v: J.map(k => { const o = mesV(k); return o && o[n] ? o[n] : null; }) })).filter(s => s.v.some(x => x));
+    const totais = J.map(k => { const m = p.get(k); return m ? Object.values(m).reduce((a, b) => a + b, 0) : null; });
     const sv = (I().servParc && I().servParc.get(kRef())) || null;
     const box = sv ? `<table class="mini sv"><thead><tr><th colspan="2">Serviços a terceiros · ${MES3[ST.ref].toLowerCase()}</th></tr></thead><tbody>${Object.entries(sv).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${fN(v)}</td></tr>`).join('')}</tbody></table>` : '';
     return slide('cisf-parc', 'cisf', 'CISF', 'Atendimentos de parceiros CISF', G.colunas(J.map(rotK), series, { w: 1010, h: 400, empilhado: true, linha: { nome: 'Total', cor: '#1F4E79', v: totais, destaque: true }, bwMax: 34 }) + `<div class="rodape">${G.legenda(series)}${box}</div>`);
@@ -827,24 +1011,30 @@ if (typeof module !== 'undefined') module.exports = G;
     const u = I().urnas; if (!u) return '';
     const J = janela(), ls = J.map(k => lin(u, k)); if (!ls[12]) return '';
     const series = u.cols.map((c, i) => ({ nome: c, cor: corFun(c, i), v: ls.map(l => l && l.v[c] != null ? l.v[c] : null) }));
+    if (ls.filter(Boolean).length < 3) {
+      const l = ls[12], it = u.cols.map((c, i) => ({ c, v: l.v[c] || 0, cor: corFun(c, i) }));
+      return slide('cisf-urnas', 'cisf', 'CISF', `Urnas diferenciadas – ${MESES[ST.ref].toLowerCase()} ${ST.ano}`, lado(G.colunas(it.map(x => x.c), it.map((x, i) => ({ nome: x.c, cor: x.cor, v: it.map((_, j) => j === i ? x.v : null) })), { w: 620, h: 380, rotGrande: true, bwMax: 90 }), card('Total do mês', fN(l.total), lin(I().atend, kRef()) ? `${fPc(l.total / lin(I().atend, kRef()).total)} dos ${fN(lin(I().atend, kRef()).total)} atendimentos` : '') + `<p class="hint">Histórico mensal aparece quando houver urnas de pelo menos 3 meses (aba Urnas ou fechamentos anteriores).</p>`, 320));
+    }
     return slide('cisf-urnas', 'cisf', 'CISF', 'Urnas diferenciadas', G.colunas(J.map(rotK), series, { w: 1010, h: 430, bwMax: 18, eixo: true }) + G.legenda(series));
   }
   function sUrnasPct() {
     const u = I().urnas, a = I().atend; if (!u || !a) return '';
     const J = janela(), ur = J.map(k => { const l = lin(u, k); return l ? l.total : null; }), sv = J.map(k => { const l = lin(a, k); return l ? l.total : null; });
-    if (ur[12] == null || sv[12] == null) return '';
+    if (ur[12] == null || sv[12] == null || ur.filter(x => x != null).length < 3) return '';
     const meta = param('cisf', 'metaUrnas'), pct = J.map((_, i) => ur[i] != null && sv[i] ? ur[i] / sv[i] : null);
     return slide('cisf-urnas-pct', 'cisf', 'CISF', 'Urnas diferenciadas sobre o total de atendimentos', G.colunas(J.map(rotK), [{ nome: 'Urnas', cor: '#4472C4', v: ur }, { nome: 'Serviços', cor: '#ED7D31', v: sv }], { w: 1010, h: 430, bwMax: 22, pct: { nome: '% serviços', cor: '#7F7F7F', v: pct, meta } }) + G.legenda([{ nome: 'Urnas', cor: '#4472C4' }, { nome: 'Serviços', cor: '#ED7D31' }, { nome: '% serviços', cor: '#7F7F7F' }]), { sub: meta ? `Objetivo: ${fPc(meta)}` : '' });
   }
   function sUrnasPizza() {
     const u = I().urnas, a = I().atend; if (!u) return '';
-    const y = ST.ano, ytdCol = (tab, c) => { let s = 0; for (let m = 0; m <= ST.ref; m++) { const l = lin(tab, key(y, m)); if (l && l.v[c] != null) s += l.v[c]; } return s; };
-    const itens = u.cols.map((c, i) => ({ rot: c, v: ytdCol(u, c), cor: corFun(c, i) })), total = itens.reduce((s, x) => s + x.v, 0); if (!total) return '';
-    const pct = a ? itens.map(x => { const at = a.cols.find(c => norm(c) === norm(x.rot)); const d = at ? ytdCol(a, at) : 0; return { ...x, p: d ? x.v / d : null }; }) : [];
-    const p1 = G.rosca(itens, { w: 300, pizza: true }), p2 = pct.length ? G.rosca(pct.map(x => ({ ...x, v: x.p || 0 })), { w: 300, pizza: true, rot: v => fPc(v) }) : '';
-    return slide('cisf-urnas-pizza', 'cisf', 'CISF', `Urnas diferenciadas vendidas por funerária – YTD ${y}`, `<div class="duo pizzas"><div><h4>Quantidade vendida</h4>${p1}<span class="total-box">TOTAL ${fN(total)}</span></div>${p2 ? `<div><h4>% sobre os atendimentos de cada funerária</h4>${p2}</div>` : ''}</div>${G.legenda(itens.map(x => ({ nome: x.rot, cor: x.cor })))}`);
+    const y = ST.ano, ms = Array.from({ length: ST.ref + 1 }, (_, m) => m).filter(m => lin(u, key(y, m)));
+    if (!ms.length) return '';
+    const soma = (tab, c) => ms.reduce((s, m) => { const l = lin(tab, key(y, m)); return s + (l && l.v[c] != null ? l.v[c] : 0); }, 0);
+    const itens = u.cols.map((c, i) => ({ rot: c, v: soma(u, c), cor: corFun(c, i) })), total = itens.reduce((s, x) => s + x.v, 0); if (!total) return '';
+    const pct = a ? itens.map(x => { const at = a.cols.find(c => norm(c) === norm(x.rot)); const d = at ? soma(a, at) : 0; return { ...x, p: d ? x.v / d : null }; }) : [];
+    const per = ms.length === ST.ref + 1 ? `YTD ${y}` : ms.length === 1 ? `${MESES[ms[0]].toLowerCase()} ${y}` : `${ms.length} meses de ${y} com dados`;
+    const p1 = G.rosca(itens, { w: 300, pizza: true }), p2 = pct.some(x => x.p) ? G.rosca(pct.map(x => ({ ...x, v: x.p || 0 })), { w: 300, pizza: true, rot: v => fPc(v) }) : '';
+    return slide('cisf-urnas-pizza', 'cisf', 'CISF', `Urnas diferenciadas vendidas por funerária – ${per}`, `<div class="duo pizzas"><div><h4>Quantidade vendida</h4>${p1}<span class="total-box">TOTAL ${fN(total)}</span></div>${p2 ? `<div><h4>% sobre os atendimentos de cada funerária</h4>${p2}</div>` : ''}</div>${G.legenda(itens.map(x => ({ nome: x.rot, cor: x.cor })))}`);
   }
-
   // ------------------------------------------------------------------ FINANCEIRO (os dois)
   function sReceitas(e) {
     const it = grupo(e, 'REC'); if (!it.length) return '';
@@ -939,8 +1129,9 @@ if (typeof module !== 'undefined') module.exports = G;
   }
   function sDesde2020() {
     const c = I().crem; if (!c) return '';
-    const base = c.extras.find(x => /acumulad/i.test(x.rot)); if (!base) return '';
-    const corte = Math.min(...[...c.linhas.entries()].filter(([, l]) => c.cols.every(x => l.v[x] != null)).map(([k]) => k));
+    const completos = [...c.linhas.entries()].filter(([, l]) => c.cols.every(x => l.v[x] != null)).map(([k]) => k); if (!completos.length) return '';
+    const corte = Math.min(...completos), desdeInicio = corte <= key(2020, 7);
+    const base = desdeInicio ? { v: {} } : c.extras.find(x => /acumulad/i.test(x.rot)); if (!base) return '';
     const it = c.cols.map((x, i) => { let s = base.v[x] || 0; c.linhas.forEach((l, k) => { if (k >= corte && k <= kRef()) s += l.v[x] || 0; }); return { rot: x.toUpperCase(), v: s, cor: corFun(x, i) }; });
     const total = it.reduce((s, x) => s + x.v, 0);
     const ini = (/(\d{2})\/(\d{4})/.exec(base.rot) || []);
@@ -1005,21 +1196,31 @@ if (typeof module !== 'undefined') module.exports = G;
   }
   function pendencias() {
     const p = [], y = ST.ano;
-    ['cisf', 'eco'].forEach(e => { if (!Q(e)) p.push(`QuickBooks ${NOME[e]} ${y}`); if (!Q(e, y - 1)) p.push(`QuickBooks ${NOME[e]} ${y - 1} (coluna do ano anterior do OPR)`); });
-    if (!ST.ind) { p.push('abas operacionais (Saldos, Atendimentos, Cremações…) nos arquivos das empresas'); return p; }
+    ['cisf', 'eco'].forEach(e => {
+      if (!Q(e)) p.push(`QuickBooks ${NOME[e]} ${y}`);
+      const qa = Q(e, y - 1); if (!qa) p.push(`QuickBooks ${NOME[e]} ${y - 1} (coluna do ano anterior do OPR)`);
+      else { const falta = Array.from({ length: ST.ref + 1 }, (_, m) => m).filter(m => !qa.preenchido[m]); if (falta.length) p.push(`QuickBooks ${NOME[e]} ${y - 1} incompleto em ${falta.map(m => MES3[m].toLowerCase()).join(', ')}/${y - 1}: exporte de novo o ano ${y - 1} inteiro`); }
+    });
+    if (!ST.ind && !ST.fechs.length) { p.push('abas operacionais (Saldos, Atendimentos, Cremações…) nos arquivos das empresas'); return p; }
     const k = kRef(), m = `${MES3[ST.ref].toLowerCase()}/${y}`;
     const I1 = I();
-    ['cisf', 'eco'].forEach(e => { if (!saldoCons(e, k)) p.push(`saldos bancários ${NOME[e]} de ${m}`); if (!saldoCons(e, key(y - 1, ST.ref))) p.push(`saldo ${NOME[e]} de ${MES3[ST.ref].toLowerCase()}/${y - 1} (caixa do OPR)`); });
+    if (soExtrato('cisf')) p.push(`caixa CISF: só o ${soExtrato('cisf')} veio do extrato do fechamento; faltam as outras contas (XP Investimentos) para o caixa disponível do OPR`);
+    ['cisf', 'eco'].filter(e => Q(e)).forEach(e => { const fc = contasFaltando(e, k); if (fc.length) p.push(`saldo ${fc.join(' e ')} ${NOME[e]} de ${m} (sem ela o caixa consolidado e o OPR ficam em branco)`); else if (!saldoCons(e, k)) p.push(`saldos bancários ${NOME[e]} de ${m}`); if (!saldoCons(e, key(y - 1, ST.ref))) p.push(`saldo ${NOME[e]} de ${MES3[ST.ref].toLowerCase()}/${y - 1} (caixa do OPR)`); });
     if (!lin(I1.atend, k)) p.push(`atendimentos CISF de ${m}`); else if (lin(I1.atend, k).orc == null) p.push(`atendimentos orçados CISF de ${m}`);
     if (I1.atend && somaAno(I1.atend, 'orc', y) == null && paramExato('cisf', 'orcYtd', k) == null) p.push('atendimentos orçados do ano (mês a mês ou o total YTD em Parâmetros) para o OPR');
     if (I1.atend && somaAno(I1.atend, 'total', y - 1) == null) p.push(`atendimentos de todos os meses de ${y - 1} (OPR)`);
+    if (lin(I1.atend, k) && lin(I1.atend, k).eco == null) p.push(`cremados no ECO de ${m} (atendimentos do CISF que foram cremados)`);
     if (!lin(I1.urnas, k)) p.push(`urnas diferenciadas de ${m}`);
-    if (!lin(I1.crem, k)) p.push(`cremações de ${m}`); else if (lin(I1.crem, k).orc == null) p.push(`cremações orçadas de ${m}`);
-    if (I1.crem && somaAno(I1.crem, 'orc', y) == null && paramExato('eco', 'orcYtd', k) == null) p.push('cremações orçadas do ano (mês a mês ou o total YTD em Parâmetros) para o OPR');
-    if (I1.cer && somaAno(I1.cer, 'total', y - 1) == null && paramExato('eco', 'cerAntYtd', k) == null) p.push(`cerimoniais de ${y - 1} (mês a mês ou o total YTD em Parâmetros) para o OPR`);
-    if (I1.crem && I1.crem.cols.filter(x => SOCIAS.test(x)).some(s => somaAno(I1.crem, s, y - 1) == null)) p.push(`cremações por sócia de ${y - 1} (YTD sócias)`);
-    if (!lin(I1.cer, k)) p.push(`cerimoniais de ${m}`);
-    if (!I1.lic) p.push('cremações por licenciada (aba ECO Licenciadas)');
+    if (Q('eco')) { if (!lin(I1.crem, k)) p.push(`cremações de ${m}`); else if (lin(I1.crem, k).orc == null) p.push(`cremações orçadas de ${m}`); }
+    if (Q('eco') && I1.crem && somaAno(I1.crem, 'orc', y) == null && paramExato('eco', 'orcYtd', k) == null) p.push('cremações orçadas do ano (mês a mês ou o total YTD em Parâmetros) para o OPR');
+    if (Q('eco') && I1.cer && somaAno(I1.cer, 'total', y - 1) == null && paramExato('eco', 'cerAntYtd', k) == null) p.push(`cerimoniais de ${y - 1} (mês a mês ou o total YTD em Parâmetros) para o OPR`);
+    if (Q('eco') && I1.crem && I1.crem.cols.filter(x => SOCIAS.test(x)).some(s => somaAno(I1.crem, s, y - 1) == null)) p.push(`cremações por sócia de ${y - 1} (YTD sócias)`);
+    if (Q('eco') && !lin(I1.cer, k)) p.push(`cerimoniais de ${m}`);
+    if (Q('eco') && !I1.lic) p.push('cremações por licenciada (aba ECO Licenciadas)');
+    if (Q('eco') && paramExato('eco', 'licAtivas', k) == null) p.push(`número de licenciadas ativas em ${m} e em ${MES3[ST.ref].toLowerCase()}/${y - 1} (OPR)`);
+    if (Q('cisf') && !(I1.parc && I1.parc.get(k))) p.push(`atendimentos de parceiros de ${m} (exportação de parceiras ou aba Parceiros)`);
+    ST.fechs.filter(F => F.tipo === 'cremacao' && F.semClasse.length).forEach(F => p.push(`funerárias sem classificação no controle de cremação (contadas como licenciadas): ${F.semClasse.join(', ')}`));
+    ST.fechs.filter(F => F.tipo && F.ultimo != null && F.ultimo < k && !(F.tipo === 'urnas' && lin(I1.urnas, k)) && F.tipo !== 'parceiras').forEach(F => p.push(`${F.arquivo}: dados só até ${MES3[deKey(F.ultimo).m].toLowerCase()}/${deKey(F.ultimo).y}`));
     if (!(ST.ctx || '').trim()) p.push('contexto do mês informado pela consultoria');
     return p;
   }
@@ -1122,21 +1323,30 @@ DADOS:
       let wb; try { wb = await XL.abrir(f); } catch (e) { erros.push(`${f.name}: ${e.message}`); continue; }
       let usou = false, empArq = /(^|[^a-z])eco/i.test(f.name) ? 'eco' : /cisf/i.test(f.name) ? 'cisf' : null;
       // uma pasta pode ter várias abas do QuickBooks (ano atual e anterior)
+      let controle = null;
+      if (Dados.ehFechamento(wb)) controle = Dados.lerFechamento(wb);
+      else if (Dados.ehCremacao(wb)) controle = Dados.lerCremacao(wb);
+      else if (Dados.ehUrnasControle(wb)) controle = Dados.lerUrnasControle(wb);
+      else if (Dados.ehParceiras(wb)) controle = Dados.lerParceiras(wb);
+      if (controle) { ST.fechs = ST.fechs.filter(x => x.arquivo !== controle.arquivo).concat([controle]); usou = true; }
       for (const qb of wb.abas.filter(Dados.ehQB)) {
-        try { const q = Dados.lerQB(qb.grid, f.name); if (!q.emp) throw new Error('não reconheci se é CISF ou Ecocrematório (título do relatório)'); q.arquivo = `${f.name} › ${qb.nome}`; ST.qb[q.emp][q.ano] = q; empArq = empArq || q.emp; usou = true; }
+        try { const q = Dados.lerQB(qb.grid, f.name); if (!q.emp) throw new Error('não reconheci se é CISF ou Ecocrematório (título do relatório)');
+          if (q.regime === 'competencia') { ST.ignorados.push(`${f.name}: QuickBooks ${NOME[q.emp]} ${q.ano} em regime de competência (a apresentação usa caixa)`); usou = true; continue; } q.arquivo = `${f.name} › ${qb.nome}`; const ja = ST.qb[q.emp][q.ano]; if (!ja || (q.exportado || 0) >= (ja.exportado || 0)) ST.qb[q.emp][q.ano] = q; /* fica o relatório exportado mais recente */ empArq = empArq || q.emp; usou = true; }
         catch (e) { erros.push(`${f.name} › ${qb.nome}: ${e.message}`); }
       }
       if (wb.abas.some(a => /^opr /.test(norm(a.nome)))) { ST.oprTpl = f; ST.oprTplDados = lerOprTpl(wb); usou = true; }
-      if (Dados.ehIndicadores(wb)) { ST.ind = Dados.juntarIndicadores(ST.ind, Dados.lerIndicadores(wb, empArq || 'cisf')); usou = true; }
+      if (!controle && Dados.ehIndicadores(wb)) { ST.ind = Dados.juntarIndicadores(ST.ind, Dados.lerIndicadores(wb, empArq || 'cisf')); usou = true; }
       if (!usou) erros.push(`${f.name}: não reconheci (esperava as abas do QuickBooks e as abas operacionais)`);
     }
+    ST.indEff = Dados.aplicarFechamentos(ST.ind, ST.fechs);
     const anos = [...Object.keys(ST.qb.cisf), ...Object.keys(ST.qb.eco)].map(Number);
     if (anos.length) {
       ST.ano = Math.max(...anos);
-      const ex = ['cisf', 'eco'].map(e => Q(e) && Q(e).exportado).filter(Boolean);
-      const auto = ex.length ? Math.min(...ex.map(k => { const d = deKey(k - 1); return d.y === ST.ano ? d.m : d.y > ST.ano ? 11 : 0; })) : 11;
-      ST.refAuto = auto; if (ST.ref == null) ST.ref = auto;
-      $('#sel-mes').innerHTML = MESES.map((m, i) => `<option value="${i}"${i === ST.ref ? ' selected' : ''}>${m}/${ST.ano}${i === auto ? ' (automático)' : ''}</option>`).join('');
+      // mês de fechamento = último mês com a coluna Real preenchida, ignorando o mês em que o relatório foi exportado (ainda em andamento)
+      const fech = ['cisf', 'eco'].map(e => Q(e)).filter(Boolean).map(q => Math.max(0, q.ultimoReal));
+      const auto = fech.length ? Math.min(...fech) : 11;
+      if (ST.ref == null || ST.ref === ST.refAuto) ST.ref = auto; ST.refAuto = auto;
+      $('#sel-mes').innerHTML = MESES.map((m, i) => `<option value="${i}"${i === ST.ref ? ' selected' : ''}>${m}/${ST.ano}${i === auto ? ' (último Real fechado)' : ''}</option>`).join('');
     }
     statusLateral(erros);
     if (!ST.ano) return;
@@ -1167,10 +1377,23 @@ DADOS:
     const st = (ok, nome, det) => `<div class="st ${ok ? 'ok' : 'no'}"><b>${ok ? '✓' : '–'} ${esc(nome)}</b><small>${esc(det)}</small></div>`;
     const y = ST.ano;
     let h = `<div class="st-h">O que foi lido</div>`;
-    ['cisf', 'eco'].forEach(e => [y, y - 1].forEach(a => { if (a) { const q = Q(e, a); h += st(!!q, `QuickBooks ${NOME[e]} ${a}`, q ? q.arquivo : 'não encontrado'); } }));
+    ['cisf', 'eco'].forEach(e => [y, y - 1].forEach(a => { if (!a) return; const q = Q(e, a);
+      const falta = q && a === y - 1 && ST.ref != null ? Array.from({ length: ST.ref + 1 }, (_, m) => m).filter(m => !q.preenchido[m]) : [];
+      const ex = q && q.exportado != null ? ` · exportado em ${MES3[deKey(q.exportado).m].toLowerCase()}/${deKey(q.exportado).y}` : '';
+      if (falta.length) h += `<div class="st warn"><b>⚠ QuickBooks ${NOME[e]} ${a} incompleto</b><small>${esc(q.arquivo)}${ex}</small><small>Real vazio ou pela metade em ${falta.map(m => MES3[m].toLowerCase()).join(', ')}/${a}. Exporte de novo o ano ${a} inteiro (jan–dez) e solte junto: a página fica com o mais recente.</small></div>`;
+      else h += st(!!q, `QuickBooks ${NOME[e]} ${a}`, q ? q.arquivo + ex : 'não encontrado'); }));
     const ab = [['saldos', 'Saldos'], ['atend', 'Atendimentos'], ['obitos', 'Óbitos'], ['urnas', 'Urnas'], ['parc', 'Parceiros'], ['crem', 'Cremações'], ['cer', 'Cerimonial'], ['lic', 'Licenciadas']].filter(([k]) => ST.ind && ST.ind[k] && (!ST.ind[k].linhas || ST.ind[k].linhas.size) && (k !== 'saldos' || Object.keys(ST.ind.saldos.cisf).length + Object.keys(ST.ind.saldos.eco).length));
-    h += st(!!ST.ind, 'Abas operacionais', ST.ind ? ab.map(x => x[1]).join(', ') : 'não encontrei as abas Saldos, Atendimentos, Cremações…');
+    if (ST.ind || !ST.fechs.length) h += st(!!ST.ind, 'Abas operacionais', ST.ind ? ab.map(x => x[1]).join(', ') : 'não encontrei as abas Saldos, Atendimentos, Cremações…');
     if (ST.oprTpl) h += st(true, 'OPR da consultoria (opcional)', ST.oprTpl.name + ' · os números são gravados nele');
+    const ult = k => k == null ? '' : `${MES3[deKey(k).m].toLowerCase()}/${deKey(k).y}`;
+    ST.fechs.filter(F => F.tipo).forEach(F => {
+      const nome = { cremacao: 'Controle de cremação (ECO)', urnas: 'Controle de urnas diferenciadas (CISF)', parceiras: 'Atendimentos de parceiras (CISF)' }[F.tipo];
+      const atrasado = F.ultimo != null && ST.ref != null && ST.ano && F.ultimo < kRef() && !(F.tipo === 'urnas' && lin(I().urnas, kRef()));
+      const det = F.tipo === 'cremacao' ? `cremações, cerimoniais e licenciadas até ${ult(F.ultimo)}${F.semClasse.length ? ` · sem classificação (contadas como licenciadas): ${F.semClasse.join(', ')}` : ''}` : `até ${ult(F.ultimo)}`;
+      h += atrasado ? `<div class="st warn"><b>⚠ ${nome}</b><small>${esc(F.arquivo)}</small><small>Os dados vão só até ${ult(F.ultimo)}: falta ${MES3[ST.ref].toLowerCase()}/${ST.ano}.</small></div>` : st(true, nome, `${F.arquivo} · ${det}`);
+    });
+    ST.fechs.filter(F => !F.tipo).forEach(F => { const d = F.mes != null ? deKey(F.mes) : null; h += st(true, `Fechamento de faturamento CISF ${d ? MES3[d.m].toLowerCase() + '/' + d.y : ''}`, `${F.arquivo} · atendimentos ${F.atend.size} meses${F.urnas.size ? ', urnas diferenciadas' : ''}${F.saldo ? ', saldo do extrato' : ''}${F.eco.size ? ', cremados no ECO' : ''}`); });
+    ST.ignorados.forEach(x => { h += `<div class="st no"><b>– Ignorado</b><small>${esc(x)}</small></div>`; });
     if (ST.imgs.length) h += st(true, `${ST.imgs.length} imagem(ns)`, ST.imgs.map(i => `${NOME[i.emp]}: ${i.titulo}`).join(' · '));
     if (erros.length) h += `<div class="st warn"><b>⚠ Não consegui ler</b>${erros.map(x => `<small>${esc(x)}</small>`).join('')}</div>`;
     $('#status').innerHTML = h;
