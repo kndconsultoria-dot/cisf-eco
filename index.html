@@ -165,7 +165,7 @@ body.apresentando #pctrl:hover{opacity:1}#ptit{color:var(--ink2);max-width:320px
     <button class="bt" id="limpar-img" type="button">Tirar imagens</button>
     <h5 class="so-pronto">Sumário</h5><nav id="indice"></nav>
     <p class="hint">Os arquivos são lidos só neste navegador. O único dado que sai daqui é o texto que você mesmo cola no Claude.</p>
-    <p class="hint" style="opacity:.7">Versão 03/12/2026 10:38</p>
+    <p class="hint" style="opacity:.7">Versão 03/12/2026 11:03</p>
   </aside>
   <main>
     <div id="drop">
@@ -530,12 +530,13 @@ const Dados = (() => {
     return { tipo: 'urnas', emp: 'cisf', arquivo: wb.nome, urnas, ultimo };
   }
   // ---------------------------------------------------------------- Exportação de parceiras (CISF): linhas Funerária | Mês | Descrição, ou tabela funerária × mês
-  const ehParceiras = wb => wb.abas.some(a => acharCab(a.grid, [/^funeraria$/, /^mes$/, /^descricao$/]));
+  const CAB_PARC = [/^funeraria$/, /^(mes|digitado)$/, /^descricao$/];
+  const ehParceiras = wb => wb.abas.some(a => acharCab(a.grid, CAB_PARC));
   function lerParceiras(wb) {
     const parc = new Map(), serv = new Map(); let ultimo = null;
     wb.abas.forEach(a => {
-      const cab = acharCab(a.grid, [/^funeraria$/, /^mes$/, /^descricao$/]); if (!cab) return;
-      const iF = cab.h.indexOf('funeraria'), iM = cab.h.indexOf('mes'), iD = cab.h.indexOf('descricao');
+      const cab = acharCab(a.grid, CAB_PARC); if (!cab) return;
+      const iF = cab.h.indexOf('funeraria'), iM = cab.h.indexOf('mes') >= 0 ? cab.h.indexOf('mes') : cab.h.indexOf('digitado'), iD = cab.h.indexOf('descricao');
       for (let r = cab.r + 1; r < a.grid.length; r++) {
         const row = a.grid[r] || [], k = mesDe(row[iM]); if (k == null || !row[iF]) continue;
         const f = String(row[iF]).trim().toUpperCase(), m = parc.get(k) || {}; m[f] = (m[f] || 0) + 1; parc.set(k, m);
