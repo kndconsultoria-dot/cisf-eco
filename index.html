@@ -38,6 +38,9 @@ main{padding:22px;min-width:0;overflow-x:auto}
 .rel{position:relative}.pctam{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);background:#FFFF00;font-size:11px;padding:1px 6px;color:#C00000}
 .slide.tcentro .t{text-align:center;color:#000;text-transform:uppercase}.tabsaldo{margin-top:24px}.tabsaldo table{font-size:12px}
 .esq{width:760px}
+.slide.fin svg .x{font-size:13px;fill:#404040}.slide.fin svg .ax{font-size:12.5px}.slide.fin svg .vs{font-size:13.5px;font-weight:700}.slide.fin svg .vb{font-size:16px}.slide.fin svg .vin{font-size:14px}.slide.fin .lg-i,.slide.fin .leg{font-size:13px}
+.slide.fin table.qb{font-size:10.5px;table-layout:auto}.slide.fin table.qb th{font-size:9.5px;padding:5px 3px}.slide.fin table.qb td{padding:5px 3px}.slide.fin table.qb td.tl{white-space:normal;min-width:150px;max-width:190px}
+.st .lnk{background:none;border:0;color:#C00000;text-decoration:underline;cursor:pointer;padding:0;font-size:11px;align-self:flex-start}
 .qbwrap{margin:0 auto;max-width:1010px}.qbcab{text-align:center;line-height:1.35;margin-bottom:8px}.qbcab b{display:block;font-size:15px;font-weight:400;letter-spacing:.3px}.qbcab span{display:block;font-size:10.5px;color:#595959}.qbcab .per{color:#C55A11}
 table.qb{width:100%;border-collapse:collapse;font-size:9.5px}table.qb th{font-weight:400;color:#595959;text-align:right;padding:5px 4px;border-bottom:1px solid #bfbfbf;font-size:8.5px}table.qb td{text-align:right;padding:5px 4px;color:#262626;white-space:nowrap}table.qb .tl{text-align:left}table.qb td.ind{padding-left:14px}table.qb tr.tot td{font-weight:700;border-top:1px solid #bfbfbf;border-bottom:1px solid #bfbfbf}table.qb td.box{outline:1.5px solid #1F3864;outline-offset:-2px}
 .tercwrap{display:flex;justify-content:flex-end;margin-top:70px;padding-right:40px}table.terc{border-collapse:collapse;font-size:14px;font-weight:700}table.terc td,table.terc th{border:1px solid #000;padding:3px 12px;text-align:center}table.terc th{background:#9DC3E6}table.terc tr.res td{background:#C5E0B3}
@@ -177,7 +180,7 @@ body.apresentando #pctrl:hover{opacity:1}#ptit{color:var(--ink2);max-width:320px
     <button class="bt" id="limpar-img" type="button">Tirar imagens</button>
     <h5 class="so-pronto">Sumário</h5><nav id="indice"></nav>
     <p class="hint">Os arquivos são lidos só neste navegador. O único dado que sai daqui é o texto que você mesmo cola no Claude.</p>
-    <p class="hint" style="opacity:.7">Versão 03/12/2026 11:39</p>
+    <p class="hint" style="opacity:.7">Versão 03/12/2026 12:08</p>
   </aside>
   <main>
     <div id="drop">
@@ -1056,7 +1059,7 @@ if (typeof module !== 'undefined') module.exports = G;
     const u = I().urnas; if (!u) return '';
     const J = janela(), ls = J.map(k => lin(u, k)); if (!ls[12]) return '';
     const series = u.cols.map((c, i) => ({ nome: c, cor: corFun(c, i), v: ls.map(l => l && l.v[c] != null ? l.v[c] : null) }));
-    if (ls.filter(Boolean).length < 3) {
+    if (false) {
       const l = ls[12], it = u.cols.map((c, i) => ({ c, v: l.v[c] || 0, cor: corFun(c, i) }));
       return slide('cisf-urnas', 'cisf', 'CISF', `Urnas diferenciadas – ${MESES[ST.ref].toLowerCase()} ${ST.ano}`, lado(G.colunas(it.map(x => x.c), it.map((x, i) => ({ nome: x.c, cor: x.cor, v: it.map((_, j) => j === i ? x.v : null) })), { w: 620, h: 380, rotGrande: true, bwMax: 90 }), card('Total do mês', fN(l.total), lin(I().atend, kRef()) ? `${fPc(l.total / lin(I().atend, kRef()).total)} dos ${fN(lin(I().atend, kRef()).total)} atendimentos` : '') + `<p class="hint">Histórico mensal aparece quando houver urnas de pelo menos 3 meses (aba Urnas ou fechamentos anteriores).</p>`, 320));
     }
@@ -1101,14 +1104,14 @@ if (typeof module !== 'undefined') module.exports = G;
     if (!parc || e !== 'cisf') return slide(`rec-linhas-${e}`, e, NOME[e], `Receitas por serviço ${NOME[e]}`, tab);
     const man = ST.opMan['cisf|margemTerc'] || {}, mg = man.v != null ? man.v / (man.v > 1 ? 100 : 1) : 0.2805, rec = ytd(parc.real);
     const mini = `<table class="terc"><tr><th>Rec. Terceiros (${y})</th><th>R$ ${nf2.format(rec)}</th></tr><tr><td>Margem Lucro</td><td contenteditable="true" data-opm="cisf|margemTerc|v" title="Clique para alterar a margem">${nf2.format(mg * 100)}%</td></tr><tr class="res"><td>Resultado</td><td>R$ ${nf2.format(rec * mg)}</td></tr></table>`;
-    return slide(`rec-linhas-${e}`, e, NOME[e], `Receitas por serviço ${NOME[e]}`, `<div class="qbwrap">${tab}</div><div class="tercwrap"><span class="seta"></span>${mini}</div>`);
+    return slide(`rec-linhas-${e}`, e, NOME[e], `Receitas por serviço ${NOME[e]}`, `<div class="qbwrap">${tab}</div><div class="tercwrap"><span class="seta"></span>${mini}</div>`, { cls: 'fin' });
   }
   function sPR(e, k, titulo, marcador) {
     const l = L(e, T[k]); if (!l) return '';
     const r = ST.ref, p = l.orc[r], v = l.real[r], c = coresEmp(e);
     const TG = { REC: 'Receita', CV: 'Custos Variáveis', DV: 'Despesas Variáveis', DF: 'Despesas Fixas' };
     const graf = G.colunas([`${MES3[r].toLowerCase()}/${String(ST.ano).slice(2)}`], [{ nome: 'Previsto', cor: c.prev, v: [p] }, { nome: 'Realizado', cor: c.real, v: [v] }], { w: 600, h: 330, bwMax: 170, eixo: true, fmtEixo: x => x ? fN(x) : '-', rotDentro: true });
-    return slide(`${k.toLowerCase()}-${e}`, e, NOME[e], `${titulo} regime caixa – ${MESES[r]} ${ST.ano}`, `<div class="centro">${caixaG(TG[k], graf + G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }]))}</div>`);
+    return slide(`${k.toLowerCase()}-${e}`, e, NOME[e], `${titulo} regime caixa – ${MESES[r]} ${ST.ano}`, `<div class="centro">${caixaG(TG[k], graf + G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }]))}</div>`, { cls: 'fin' });
   }
   function desvios(lista, menor = true) {
     const r = ST.ref;
@@ -1125,7 +1128,7 @@ if (typeof module !== 'undefined') module.exports = G;
     if (!vis.length) return '';
     const f3 = v => nf0.format(Math.round(v)), df = ks.includes('DF');
     const graf = G.colunas(vis.map(x => x.nome), [{ nome: 'Previsto', cor: c.prev, v: vis.map(x => x.orc[r]) }, { nome: 'Realizado', cor: c.real, v: vis.map(x => x.real[r]) }], df ? { w: 640, h: 440, bwMax: 30, catLinhas: 2, catQuebra: 13, rot: f3, rotVertical: true, rotCor: true, eixo: true, fmtEixo: x => x ? fN(x) : '-' } : { w: 680, h: 440, bwMax: 30, catRot: true, catRotH: 120, rot: f3, rotVertical: true, rotCor: true, eixo: true, fmtEixo: x => x ? fN(x) : '-' });
-    return slide(id, e, NOME[e], `${titulo} regime caixa detalhado – ${MESES[r]} ${ST.ano}`, lado(graf + G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }]), nota(`${id}-n`, marcador, desvios(vis), { max: 5 }), 340));
+    return slide(id, e, NOME[e], `${titulo} regime caixa detalhado – ${MESES[r]} ${ST.ano}`, lado(graf + G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }]), nota(`${id}-n`, marcador, desvios(vis), { max: 5 }), 340), { cls: 'fin' });
   }
   function sUnitario(e, ks, titulo, id) {
     const sv = servicos(e); if (!sv.real) return '';
@@ -1135,14 +1138,14 @@ if (typeof module !== 'undefined') module.exports = G;
     else vis = ks.flatMap(k => grupo(e, k)).filter(x => Math.abs(x.real[r]) > 0.5 || Math.abs(x.orc[r]) > 0.5).sort((x1, x2) => x2.real[r] - x1.real[r]);
     if (!vis.length) return '';
     const graf = G.colunas(vis.map(x => x.nome), [{ nome: 'Previsto', cor: c.prev, v: vis.map(x => sv.orc ? x.orc[r] / sv.orc : null) }, { nome: 'Realizado', cor: c.real, v: vis.map(x => x.real[r] / sv.real) }], { w: 760, h: 440, bwMax: 34, catLinhas: 2, catQuebra: 20, rot: x => fN(x), rotVertical: true, rotCor: true, eixo: true, fmtEixo: x => x ? fN(x) : '-' });
-    return slide(id, e, NOME[e], `${titulo} regime caixa unitário – ${MESES[r]} ${ST.ano}`, `<div class="esq">${graf}${G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }])}</div>`);
+    return slide(id, e, NOME[e], `${titulo} regime caixa unitário – ${MESES[r]} ${ST.ano}`, `<div class="esq">${graf}${G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }])}</div>`, { cls: 'fin' });
   }
   function sCascata(e, modo) {
     const g = k => tot(e, k, 'real', modo); if (g('REC') == null) return '';
     const c = coresEmp(e), passos = [{ rot: 'Receita', v: g('REC'), total: true }, { rot: 'Custo Variável', v: -g('CV') }, { rot: 'Despesas Variáveis', v: -g('DV') }, { rot: 'Despesas Fixas', v: -g('DF') }, { rot: 'Resultado Operacional', v: g('RO'), total: true }];
     const tt = modo === 'mes' ? `Resultado operacional regime caixa – ${MESES[ST.ref]} ${ST.ano}` : `Resultado operacional regime caixa – acumulado ${ST.ano}`;
     const leg = G.legenda([{ nome: 'Aumento', cor: c.total }, { nome: 'Diminuição', cor: c.menos }, { nome: 'Total', cor: c.fim }]);
-    return slide(`res-${modo}-${e}`, e, NOME[e], tt, `<div class="centro">${caixaG(modo === 'mes' ? 'Resultado Operacional' : 'Resultado Operacional Acumulado', leg + G.cascata(passos, { w: 760, h: 380, cores: c, fmtP: p0 }), 800)}</div>`);
+    return slide(`res-${modo}-${e}`, e, NOME[e], tt, `<div class="centro">${caixaG(modo === 'mes' ? 'Resultado Operacional' : 'Resultado Operacional Acumulado', leg + G.cascata(passos, { w: 760, h: 380, cores: c, fmtP: p0 }), 800)}</div>`, { cls: 'fin' });
   }
   // ------------------------------------------------------------------ ECO · operação
   function sAportes() {
@@ -1367,6 +1370,18 @@ DADOS:
   function renumerar() { let n = 0; document.querySelectorAll('#deck .slide:not(.fantasma)').forEach(s => { n++; const nr = s.querySelector('.nr'); if (nr) nr.textContent = n; }); }
   function rerender() { const y = window.scrollY; render(); if (!document.body.classList.contains('apresentando')) window.scrollTo(0, y); }
 
+  // ------------------------------------------------------------------ memória dos fechamentos (fica só neste navegador)
+  const MEM = 'rf-fechamentos-v1';
+  const serF = F => JSON.stringify({ arquivo: F.arquivo, emp: F.emp, mes: F.mes, saldo: F.saldo, cols: F.cols, atend: [...F.atend], urnas: [...F.urnas], eco: [...F.eco] });
+  const desF = s => { const o = JSON.parse(s); return { ...o, atend: new Map(o.atend), urnas: new Map(o.urnas), eco: new Map(o.eco), memoria: true }; };
+  function memLer() { try { return JSON.parse(localStorage.getItem(MEM) || '{}'); } catch (e) { return {}; } }
+  function memGravar() { try { const m = memLer(); ST.fechs.filter(F => !F.tipo && !F.memoria && F.mes != null).forEach(F => { m[F.mes] = serF(F); }); localStorage.setItem(MEM, JSON.stringify(m)); } catch (e) { /* navegador sem armazenamento: segue sem memória */ } }
+  function memAplicar() {
+    ST.fechs = ST.fechs.filter(F => !F.memoria);
+    const tem = new Set(ST.fechs.filter(F => !F.tipo).map(F => F.mes)), m = memLer();
+    Object.keys(m).map(Number).filter(k => !tem.has(k)).sort((x, y) => y - x).forEach(k => { try { ST.fechs.push(desF(m[k])); } catch (e) { /* entrada inválida */ } });
+  }
+  function memEsquecer() { try { localStorage.removeItem(MEM); } catch (e) { /* nada */ } ST.fechs = ST.fechs.filter(F => !F.memoria); ST.indEff = Dados.aplicarFechamentos(ST.ind, ST.fechs); statusLateral([]); if (ST.ano) render(); }
   // ------------------------------------------------------------------ carregar arquivos
   const lerImagem = f => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
   async function processar(files) {
@@ -1398,6 +1413,8 @@ DADOS:
       if (!controle && Dados.ehIndicadores(wb)) { ST.ind = Dados.juntarIndicadores(ST.ind, Dados.lerIndicadores(wb, empArq || 'cisf')); usou = true; }
       if (!usou) erros.push(`${f.name}: não reconheci (esperava as abas do QuickBooks e as abas operacionais)`);
     }
+    memGravar(); memAplicar();
+    ST.fechs.sort((x, y) => (y.mes || 0) - (x.mes || 0));
     ST.indEff = Dados.aplicarFechamentos(ST.ind, ST.fechs);
     const anos = [...Object.keys(ST.qb.cisf), ...Object.keys(ST.qb.eco)].map(Number);
     if (anos.length) {
@@ -1453,7 +1470,9 @@ DADOS:
       const det = F.tipo === 'cremacao' ? `cremações, cerimoniais e licenciadas até ${ult(F.ultimo)}${F.semClasse.length ? ` · sem classificação (contadas como licenciadas): ${F.semClasse.join(', ')}` : ''}` : `até ${ult(F.ultimo)}`;
       h += atrasado ? `<div class="st warn"><b>⚠ ${nome}</b><small>${esc(F.arquivo)}</small><small>Os dados vão só até ${ult(F.ultimo)}: falta ${MES3[ST.ref].toLowerCase()}/${ST.ano}.</small></div>` : st(true, nome, `${F.arquivo} · ${det}`);
     });
-    ST.fechs.filter(F => !F.tipo).forEach(F => { const d = F.mes != null ? deKey(F.mes) : null; h += st(true, `Fechamento de faturamento CISF ${d ? MES3[d.m].toLowerCase() + '/' + d.y : ''}`, `${F.arquivo} · atendimentos ${F.atend.size} meses${F.urnas.size ? ', urnas diferenciadas' : ''}${F.saldo ? ', saldo do extrato' : ''}${F.eco.size ? ', cremados no ECO' : ''}`); });
+    const mem = ST.fechs.filter(F => F.memoria && !F.tipo);
+    if (mem.length) h += `<div class="st ok"><b>✓ Fechamentos guardados neste navegador</b><small>${mem.map(F => { const d = deKey(F.mes); return MES3[d.m].toLowerCase() + '/' + d.y; }).reverse().join(', ')} · usados para extrato, urnas e atendimentos dos meses anteriores</small><button type="button" class="lnk" id="esq-mem">esquecer</button></div>`;
+    ST.fechs.filter(F => !F.tipo && !F.memoria).forEach(F => { const d = F.mes != null ? deKey(F.mes) : null; h += st(true, `Fechamento de faturamento CISF ${d ? MES3[d.m].toLowerCase() + '/' + d.y : ''}`, `${F.arquivo} · atendimentos ${F.atend.size} meses${F.urnas.size ? ', urnas diferenciadas' : ''}${F.saldo ? ', saldo do extrato' : ''}${F.eco.size ? ', cremados no ECO' : ''}`); });
     ST.ignorados.forEach(x => { h += `<div class="st no"><b>– Ignorado</b><small>${esc(x)}</small></div>`; });
     if (ST.imgs.length) h += st(true, `${ST.imgs.length} imagem(ns)`, ST.imgs.map(i => `${NOME[i.emp]}: ${i.titulo}`).join(' · '));
     if (erros.length) h += `<div class="st warn"><b>⚠ Não consegui ler</b>${erros.map(x => `<small>${esc(x)}</small>`).join('')}</div>`;
@@ -1625,6 +1644,7 @@ DADOS:
     return XL.zipBytes(F);
   }
   // ------------------------------------------------------------------ início
+  document.addEventListener('click', ev => { if (ev.target && ev.target.id === 'esq-mem') memEsquecer(); });
   function init() {
     const inp = $('#arquivos'), dz = $('#drop');
     inp.addEventListener('change', () => { if (inp.files.length) processar([...inp.files]); inp.value = ''; });
