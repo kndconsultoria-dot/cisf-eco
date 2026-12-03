@@ -33,6 +33,18 @@ main{padding:22px;min-width:0;overflow-x:auto}
 #deck{display:flex;flex-direction:column;align-items:center;gap:24px}
 .slide{width:1120px;height:630px;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.08);position:relative;overflow:hidden;scroll-margin-top:70px;flex:none}
 .slide .t{position:absolute;left:58px;top:30px;right:60px;margin:0;font-size:21px;font-weight:400;text-transform:uppercase;color:#404040;letter-spacing:.3px}
+.slide .t .t2{display:block}
+.gcaixa{border:1px solid #d9d9d9;padding:10px 14px 6px;margin-top:8px;background:#fff}.gtit{text-align:center;font-weight:700;font-size:14px;color:#262626;margin-bottom:4px}
+.rel{position:relative}.pctam{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);background:#FFFF00;font-size:11px;padding:1px 6px;color:#C00000}
+.slide.tcentro .t{text-align:center;color:#000;text-transform:uppercase}.tabsaldo{margin-top:24px}.tabsaldo table{font-size:12px}
+.esq{width:760px}
+.qbwrap{margin:0 auto;max-width:1010px}.qbcab{text-align:center;line-height:1.35;margin-bottom:8px}.qbcab b{display:block;font-size:15px;font-weight:400;letter-spacing:.3px}.qbcab span{display:block;font-size:10.5px;color:#595959}.qbcab .per{color:#C55A11}
+table.qb{width:100%;border-collapse:collapse;font-size:9.5px}table.qb th{font-weight:400;color:#595959;text-align:right;padding:5px 4px;border-bottom:1px solid #bfbfbf;font-size:8.5px}table.qb td{text-align:right;padding:5px 4px;color:#262626;white-space:nowrap}table.qb .tl{text-align:left}table.qb td.ind{padding-left:14px}table.qb tr.tot td{font-weight:700;border-top:1px solid #bfbfbf;border-bottom:1px solid #bfbfbf}table.qb td.box{outline:1.5px solid #1F3864;outline-offset:-2px}
+.tercwrap{display:flex;justify-content:flex-end;margin-top:70px;padding-right:40px}table.terc{border-collapse:collapse;font-size:14px;font-weight:700}table.terc td,table.terc th{border:1px solid #000;padding:3px 12px;text-align:center}table.terc th{background:#9DC3E6}table.terc tr.res td{background:#C5E0B3}
+
+.pizza-ytd{display:flex;align-items:center;justify-content:center;gap:110px;height:420px}.pizza-ytd .pz{width:320px}.pizza-ytd .pz .chart{display:block;margin:0 auto}
+.total-ytd{background:#7030A0;color:#fff;padding:26px 22px;font-size:15px;white-space:nowrap;text-align:center;clip-path:polygon(0 0,100% 0,100% 85%,88% 100%,0 100%)}
+.pizza-ytd .vrosca{fill:#000}
 .slide .t small{display:block;text-transform:none;font-size:13px;color:var(--muted);margin-top:3px;letter-spacing:0}
 .slide .c{position:absolute;left:44px;right:44px;top:92px;bottom:44px}
 .slide.grande .c{top:100px;left:80px;right:80px}.slide.grande .nota{font-size:17px}.slide.grande ul.bl li b{font-size:16px}.slide.grande ul.bl li{padding:9px 0 9px 22px}.slide.grande ul.bl li:before{top:16px;width:9px;height:9px}
@@ -165,7 +177,7 @@ body.apresentando #pctrl:hover{opacity:1}#ptit{color:var(--ink2);max-width:320px
     <button class="bt" id="limpar-img" type="button">Tirar imagens</button>
     <h5 class="so-pronto">Sumário</h5><nav id="indice"></nav>
     <p class="hint">Os arquivos são lidos só neste navegador. O único dado que sai daqui é o texto que você mesmo cola no Claude.</p>
-    <p class="hint" style="opacity:.7">Versão 03/12/2026 11:03</p>
+    <p class="hint" style="opacity:.7">Versão 03/12/2026 11:39</p>
   </aside>
   <main>
     <div id="drop">
@@ -553,6 +565,17 @@ const Dados = (() => {
     parc.forEach(m => { delete m.__fonte; });
     return { tipo: 'parceiras', emp: 'cisf', arquivo: wb.nome, parc, servParc: serv, ultimo };
   }
+
+  // ---------------------------------------------------------------- Base Gráfica da controller: aba "Mês" (mês e serviços orçados/realizados) e listas das abas Detalhes
+  const ehBase = wb => wb.abas.some(a => norm(a.nome) === 'mes' && (a.grid || []).some(r => r && /quantidade de servicos orcados/.test(norm(r[0]))));
+  function lerBase(wb) {
+    const B = { arquivo: wb.nome, mes: null, orcServ: null, realServ: null, listas: {} };
+    const a = wb.abas.find(x => norm(x.nome) === 'mes');
+    (a.grid || []).forEach((r, i) => { if (!r) return; const n = norm(r[0]); if (/quantidade de servicos orcados/.test(n)) B.orcServ = num(r[1]); else if (/quantidade de servicos realizados/.test(n)) B.realServ = num(r[1]); else if (i <= 3 && isNum(r[0]) && r[0] >= 1 && r[0] <= 12 && B.mes == null) B.mes = r[0] - 1; });
+    const lista = re => { const s = wb.abas.find(x => re.test(norm(x.nome))); if (!s) return null; const out = []; (s.grid || []).slice(1).forEach(r => { if (r && typeof r[0] === 'string' && r[0].trim()) out.push({ conta: r[0].trim(), rot: String(r[1] || r[0]).trim() }); }); return out.length ? out : null; };
+    B.listas.VAR = lista(/^variaveis detalhes$/); B.listas.DF = lista(/^desp\.? fixas detalhes$/);
+    return B;
+  }
   // ---------------------------------------------------------------- Fechamento de Faturamento (CISF)
   const MESES_N = { janeiro: 0, fevereiro: 1, marco: 2, abril: 3, maio: 4, junho: 5, julho: 6, agosto: 7, setembro: 8, outubro: 9, novembro: 10, dezembro: 11 };
   const URNA_PADRAO = /plano|alca dura|infantil|caixa de ossos|zinco/;
@@ -640,7 +663,7 @@ const Dados = (() => {
     O.fechamentos = fechs.map(f => f.arquivo);
     return O;
   }
-  return { MESES, MES3, norm, isNum, zeros, key, deKey, num, mesDe, ehQB, lerQB, acharNo, itens, folhas, ehIndicadores, lerIndicadores, juntarIndicadores, ehFechamento, lerFechamento, aplicarFechamentos, ehCremacao, lerCremacao, ehUrnasControle, lerUrnasControle, ehParceiras, lerParceiras };
+  return { MESES, MES3, norm, isNum, zeros, key, deKey, num, mesDe, ehQB, lerQB, acharNo, itens, folhas, ehIndicadores, lerIndicadores, juntarIndicadores, ehFechamento, lerFechamento, aplicarFechamentos, ehCremacao, lerCremacao, ehUrnasControle, lerUrnasControle, ehParceiras, lerParceiras, ehBase, lerBase };
 })();
 if (typeof module !== 'undefined') module.exports = Dados;
 
@@ -665,7 +688,7 @@ const G = (() => {
   function colunas(cats, series, o = {}) {
     const W = o.w || 1020, H = o.h || 400, padL = o.eixo ? 56 : 14, padR = o.pct ? 46 : 14;
     const banda = o.linha && !o.linha.mesma ? 74 : o.pct ? 0 : 0;
-    const padT = 18 + banda + (o.linha && o.linha.mesma ? 22 : 0), padB = o.catLinhas ? 18 + o.catLinhas * 13 : 30;
+    const padT = 18 + banda + (o.linha && o.linha.mesma ? 22 : 0), padB = o.catRot ? (o.catRotH || 90) : o.catLinhas ? 18 + o.catLinhas * 13 : 30;
     const n = cats.length, slot = (W - padL - padR) / n, g = o.empilhado ? 1 : series.length;
     const bw = Math.min(o.bwMax || 34, slot * (o.empilhado ? 0.55 : 0.78) / g);
     const tops = cats.map((_, i) => o.empilhado ? series.reduce((a, s) => a + Math.max(0, s.v[i] || 0), 0) : Math.max(0, ...series.map(s => s.v[i] || 0)));
@@ -685,10 +708,12 @@ const G = (() => {
         s += `<rect x="${x}" y="${o.empilhado ? yTop : v >= 0 ? yTop : Y(0)}" width="${bw}" height="${Math.max(0, h)}" fill="${sr.cor}"${tip(c + ' · ' + sr.nome, (o.fmt || fmtN)(v))}/>`;
         if (rot && Math.abs(v) > 0) {
           if (o.empilhado) { if (h > 11) s += `<text x="${x + bw / 2}" y="${yTop + h / 2 + 4}" text-anchor="middle" class="vin">${esc(rot(v))}</text>`; }
-          else s += `<text x="${x + bw / 2}" y="${v >= 0 ? yTop - 4 : Y(v) + 12}" text-anchor="middle" class="${o.rotGrande ? 'v' : 'vs'}"${o.rotVertical ? ` transform="rotate(-90 ${x + bw / 2} ${yTop - 4})" dx="${8}" dy="${3}" style="text-anchor:start"` : ''}>${esc(rot(v))}</text>`;
+          else if (o.rotDentro && h > 30) s += `<text x="${x + bw / 2}" y="${yTop + 8}" transform="rotate(-90 ${x + bw / 2} ${yTop + 8})" dy="4" text-anchor="end" class="vb">${esc(rot(v))}</text>`;
+          else s += `<text x="${x + bw / 2}" y="${v >= 0 ? yTop - 4 : Y(v) + 12}" text-anchor="middle" class="${o.rotGrande ? 'v' : 'vs'}"${o.rotCor ? ` style="fill:${sr.cor}${o.rotVertical ? ';text-anchor:start' : ''}"` : o.rotVertical ? ' style="text-anchor:start"' : ''}${o.rotVertical ? ` transform="rotate(-90 ${x + bw / 2} ${yTop - 4})" dy="3"` : ''}>${esc(rot(v))}</text>`;
         }
         if (o.empilhado) acc += Math.max(0, v);
       });
+      if (o.catRot) { s += `<text x="${cx + 4}" y="${H - padB + 14}" transform="rotate(-40 ${cx + 4} ${H - padB + 14})" text-anchor="end" class="x">${esc(c)}</text>`; return; }
       const ls = o.catLinhas ? quebra(c, o.catQuebra || 14) : [c];
       ls.forEach((l, li) => { s += `<text x="${cx}" y="${H - padB + 16 + li * 13}" text-anchor="middle" class="x">${esc(l)}</text>`; });
     });
@@ -701,12 +726,13 @@ const G = (() => {
       if (L.destaque) [0, L.v.length - 1].forEach(i => { if (L.v[i] == null) return; s += `<ellipse cx="${padL + slot * (i + 0.5)}" cy="${yl(L.v[i]) - 3}" rx="19" ry="13" fill="none" stroke="#7f7f7f" stroke-dasharray="3 2"/>`; });
     }
     if (o.pct) { // eixo secundário em %, linha sobre as colunas
-      const P = o.pct, pm = nice(Math.max(0.01, ...P.v.filter(x => x != null), P.meta || 0) * 1.15), yp = v => padT + plot - v / pm * plot;
-      for (let k = 0; k <= 4; k++) s += `<text x="${W - padR + 6}" y="${yp(pm * k / 4) + 4}" class="ax">${fmtP(pm * k / 4)}</text>`;
-      if (P.meta) s += `<line x1="${padL}" x2="${W - padR}" y1="${yp(P.meta)}" y2="${yp(P.meta)}" stroke="#7f7f7f" stroke-dasharray="6 4"/><text x="${W - padR - 4}" y="${yp(P.meta) - 5}" text-anchor="end" class="vs">meta ${fmtP(P.meta)}</text>`;
+      const P = o.pct, fp = P.fmt || fmtP, mx = Math.max(0.01, ...P.v.filter(x => x != null), P.meta || 0) * (P.passo ? 1.04 : 1.15);
+      const pm = P.passo ? Math.ceil(mx / P.passo) * P.passo : nice(mx), nt = P.passo ? Math.round(pm / P.passo) : 4, yp = v => padT + plot - v / pm * plot;
+      for (let k = 0; k <= nt; k++) s += `<text x="${W - padR + 6}" y="${yp(pm * k / nt) + 4}" class="ax">${fp(pm * k / nt)}</text>`;
+      if (P.meta && !P.semLinhaMeta) s += `<line x1="${padL}" x2="${W - padR}" y1="${yp(P.meta)}" y2="${yp(P.meta)}" stroke="#7f7f7f" stroke-dasharray="6 4"/><text x="${W - padR - 4}" y="${yp(P.meta) - 5}" text-anchor="end" class="vs">meta ${fmtP(P.meta)}</text>`;
       const pts = P.v.map((v, i) => v == null ? null : `${padL + slot * (i + 0.5)},${yp(v)}`).filter(Boolean);
       s += `<polyline points="${pts.join(' ')}" fill="none" stroke="${P.cor}" stroke-width="2"/>`;
-      P.v.forEach((v, i) => { if (v == null) return; const x = padL + slot * (i + 0.5); s += `<circle cx="${x}" cy="${yp(v)}" r="3" fill="${P.cor}"/><rect x="${x - 20}" y="${yp(v) - 22}" width="40" height="15" rx="3" fill="#FFF2CC"/><text x="${x}" y="${yp(v) - 11}" text-anchor="middle" class="vs">${fmtP(v)}</text>`; });
+      P.v.forEach((v, i) => { if (v == null) return; const x = padL + slot * (i + 0.5); s += `<circle cx="${x}" cy="${yp(v)}" r="3" fill="${P.cor}"/><rect x="${x - 20}" y="${yp(v) - 22}" width="40" height="15" rx="3" fill="#FFF2CC"/><text x="${x}" y="${yp(v) - 11}" text-anchor="middle" class="vs">${fp(v)}</text>`; });
     }
     return s + '</svg>';
   }
@@ -742,7 +768,7 @@ const G = (() => {
       s += `<rect x="${cx - bw / 2}" y="${top}" width="${bw}" height="${h}" fill="${cor}"${tip(b.rot, fmtN(b.v))}/>`;
       if (i < bars.length - 1) s += `<line x1="${cx + bw / 2}" x2="${cx + slot - bw / 2}" y1="${Y(b.b)}" y2="${Y(b.b)}" stroke="#a6a6a6" stroke-dasharray="3 3"/>`;
       s += `<text x="${cx}" y="${top + Math.min(h, 40) / 2 + 4}" text-anchor="middle" class="vin">${fmtN(b.v)}</text>`;
-      if (i) s += `<text x="${cx}" y="${top - 8}" text-anchor="middle" class="vs">${fmtP(i < bars.length - 1 ? Math.abs(b.v) / base : b.v / base)}</text>`;
+      if (i) s += `<text x="${cx}" y="${top - 8}" text-anchor="middle" class="vs">${(o.fmtP || fmtP)(i < bars.length - 1 ? Math.abs(b.v) / base : b.v / base)}</text>`;
       s += `<text x="${cx}" y="${H - 14}" text-anchor="middle" class="x">${esc(b.rot)}</text>`;
     });
     return s + '</svg>';
@@ -793,7 +819,7 @@ if (typeof module !== 'undefined') module.exports = G;
   const { MESES, MES3, norm, key, deKey, zeros } = Dados, esc = G.esc, $ = s => document.querySelector(s);
   const A = window.RF_ASSETS || {};
   const CLAUDE_URL = 'https://claude.ai/new';
-  const ST = { qb: { cisf: {}, eco: {} }, ind: null, indEff: null, fechs: [], ignorados: [], ano: null, ref: null, refAuto: null, ia: {}, edit: {}, ctx: '', oprTpl: null, oprTplDados: null, imgs: [], logos: { cisf: A.cisfLogo || '', eco: A.ecoLogo || '' }, reuniao: '', imprimir: false, opMan: {}, arquivos: [] };
+  const ST = { qb: { cisf: {}, eco: {} }, ind: null, indEff: null, fechs: [], ignorados: [], ano: null, ref: null, refAuto: null, ia: {}, edit: {}, ctx: '', oprTpl: null, oprTplDados: null, imgs: [], logos: { cisf: A.cisfLogo || '', eco: A.ecoLogo || '' }, reuniao: '', imprimir: false, opMan: {}, arquivos: [], base: {} };
   const COR = { prev: '#4472C4', real: '#ED7D31', ecoPrev: '#A9D18E', ecoReal: '#548235', cisf: '#2E9BD6', cinza: '#A5A5A5', amarelo: '#FFC000', navy: '#1F4E79', verde: '#548235' };
   const PAL = ['#C00000', '#0070C0', '#00B050', '#FFC000', '#7030A0', '#ED7D31', '#2E9BD6', '#A5A5A5', '#8FAADC', '#C55A11', '#70AD47', '#264478', '#FF66CC', '#7F6000'];
   const corFun = (nome, i) => /baldoc/i.test(nome) ? '#C00000' : /nic[aá]cio/i.test(nome) ? '#0070C0' : /ideal/i.test(nome) ? '#00B050' : /licenc/i.test(nome) ? '#FFC000' : /partic/i.test(nome) ? '#7030A0' : PAL[(i + 5) % PAL.length];
@@ -834,12 +860,22 @@ if (typeof module !== 'undefined') module.exports = G;
   function soExtrato(e) { const S = I().saldos && I().saldos[e]; if (!S || !ST.fechs.some(F => F.saldo) || e !== 'cisf') return null; const cs = Object.keys(S).filter(c => !/so total/.test(norm(c))); return cs.length === 1 && !(ST.ind && ST.ind.saldos && ST.ind.saldos[e] && Object.keys(ST.ind.saldos[e]).length) ? cs[0] : null; }
   function saldoCons(e, k) { const S = I().saldos && I().saldos[e]; if (!S) return null; if (contasFaltando(e, k).length) return null; let ini = 0, fim = 0, n = 0; Object.values(S).forEach(M => { const x = M.get(k); if (x) { ini += x.ini || 0; fim += x.fim || 0; n++; } }); return n ? { ini, fim } : null; }
 
+  const LISTAS = { VAR: [['Urnas Mortuárias', 'Urnas Mortuárias'], ['Flores', 'Flores'], ['Total Despesas Tributárias', 'Despesas Tributárias'], ['Véus, Ornamentação e Paramentos', 'Véus, Ornamentação e Paramentos'], ['Total Viagem', 'Viagem'], ['Produtos de Tanatopraxia', 'Produtos de Tanatopraxia'], ['Materiais de Segurança - EPI', 'Materiais de Segurança - EPI']].map(([conta, rot]) => ({ conta, rot })),
+    DF: [['Total Pessoal', 'Pessoal'], ['Total Ocupação', 'Ocupação'], ['Total Frota', 'Frota'], ['Total Serviços Terceirizados', 'Serviços Terceirizados'], ['Total Motivação', 'Motivação'], ['Total Materiais', 'Materiais'], ['Total Financeiras / Bancárias', 'Financeiras / Bancárias']].map(([conta, rot]) => ({ conta, rot })) };
+  const lista = (e, k) => (ST.base[e] && ST.base[e].listas[k]) || (e === 'cisf' ? LISTAS[k] : null);
+  function servicos(e) {
+    const B = ST.base[e], l = e === 'cisf' ? lin(I().atend, kRef()) : null, okB = B && (B.mes == null || B.mes === ST.ref);
+    return { orc: okB && B.orcServ != null ? B.orcServ : l && l.orc != null ? l.orc : null, real: l && l.total != null ? l.total : okB ? B.realServ : null };
+  }
+  const caixaG = (titulo, corpo, larg = 640) => `<div class="gcaixa" style="width:${larg}px">${titulo ? `<div class="gtit">${esc(titulo)}</div>` : ''}${corpo}</div>`;
+  const p0 = v => v == null || !isFinite(v) ? '' : `${Math.round(v * 100)}%`;
+
   // ------------------------------------------------------------------ esqueleto do slide
   let pagina = 0;
   function slide(id, emp, secao, titulo, corpo, o = {}) {
     pagina++;
-    const lg = emp && ST.logos[emp] ? `<img class="lg" src="${ST.logos[emp]}" alt="">` : emp ? `<span class="emp">${NOME[emp]}</span>` : '';
-    return `<section class="slide ${emp || ''} ${o.cls || ''}" id="${id}" data-secao="${esc(secao)}" data-titulo="${esc(titulo)}">${o.cru ? corpo : `<h2 class="t">${esc(titulo)}${o.sub ? `<small>${o.sub}</small>` : ''}</h2><div class="c">${corpo}</div>`}${o.semPe ? '' : `<div class="pe">${lg}<span class="nr">${pagina}</span></div>`}</section>`;
+    const lg = emp === 'cisf' ? '' : emp && ST.logos[emp] ? `<img class="lg" src="${ST.logos[emp]}" alt="">` : emp ? `<span class="emp">${NOME[emp]}</span>` : '';
+    return `<section class="slide ${emp || ''} ${o.cls || ''}" id="${id}" data-secao="${esc(secao)}" data-titulo="${esc(titulo)}">${o.cru ? corpo : `<h2 class="t">${esc(titulo)}${o.sub2 ? `<span class="t2">${esc(o.sub2)}</span>` : ''}${o.sub ? `<small>${o.sub}</small>` : ''}</h2><div class="c">${corpo}</div>`}${o.semPe ? '' : `<div class="pe">${lg}<span class="nr">${pagina}</span></div>`}</section>`;
   }
   const TONS = { '▲': 'up', '▼': 'down', '●': 'neu' };
   function bullets(linhas, max = 5) {
@@ -923,7 +959,7 @@ if (typeof module !== 'undefined') module.exports = G;
     const pc = (v, menor) => `<td class="n p ${tom(v, menor)}">${fPc(v)}</td>`;
     const rows = L1.map(x => `<tr><td class="ic">${x.icone || ''}</td><td class="ind">${esc(x.nome)}</td>${cel(x, 'ant')}${cel(x, 'atual')}${pc(x.v1, x.menor)}${cel(x, 'orc')}${x.orc == null ? '<td></td>' : pc(x.v2, x.menor)}<td class="cm">${esc(x.coment)}</td></tr>`).join('');
     return slide(`opr-${e}`, e, NOME[e], 'OPR – One Page Report', `<table class="opr"><thead><tr><th colspan="2">Período - jan. a ${MES3[ST.ref].toLowerCase()}.</th><th>YTD ${y - 1}</th><th>YTD ${y}</th><th>Var. Anual</th><th>Orçado YTD</th><th>Orçado vs. Realizado</th><th>Comentário</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="hint no-print">Números das abas QuickBooks e operacionais de cada empresa. Célula vazia: clique e digite. Os comentários vêm da análise do Claude e podem ser editados no Excel baixado.</p>`, { sub: NOME[e] });
+      <p class="hint no-print">Números das abas QuickBooks e operacionais de cada empresa. Célula vazia: clique e digite. Os comentários vêm da análise do Claude e podem ser editados no Excel baixado.</p>`);
   }
 
   // ------------------------------------------------------------------ SALDOS
@@ -945,7 +981,8 @@ if (typeof module !== 'undefined') module.exports = G;
       }
       const obs = ls.filter(o => o.x.obs).map(o => `${MESES[deKey(o.k).m]}: ${o.x.obs}`);
       const obsH = obs.length ? `<div class="obs">${obs.map(esc).join('<br>')}</div>` : '';
-      const so = contas.length === 1 && !inv;
+      const so = contas.length === 1 && !inv && e !== 'cisf';
+      if (e === 'cisf') { h += slide(`saldo-${e}-${ci}`, e, NOME[e], inv ? `Saldo investimento ${c} ${y}` : /santander/i.test(c) ? 'Extrato Santander' : `Saldo bancário ${c} ${y}`, `<div class="centro tabsaldo">${tab}</div>${obsH}`, { cls: 'tcentro' }); return; }
       const corpo = so ? lado(`<div class="centro">${tab}</div>`, G.colunas(ls.map(o => MES3[deKey(o.k).m]), [{ nome: 'Saldo final', cor: e === 'eco' ? COR.ecoReal : COR.navy, v: ls.map(o => o.x.fim) }], { w: 520, h: 300, rot: fK, bwMax: 30 }) + nota(`caixa-${e}`, e.toUpperCase() + '_CAIXA', autoCaixa(e)), 480) + obsH : `<div class="centro">${tab}</div>${obsH}`;
       h += slide(`saldo-${e}-${ci}`, e, NOME[e], `${inv ? 'Saldo investimento' : 'Saldo bancário'} ${c} ${y}`, corpo);
     });
@@ -953,7 +990,8 @@ if (typeof module !== 'undefined') module.exports = G;
       const ls = meses.map(k => ({ k, x: saldoCons(e, k) })).filter(o => o.x);
       const tab = `<table class="${verde} estreita"><thead><tr><th colspan="4">CONSOLIDADO ${y}</th></tr><tr><th>Mês</th><th>Saldo inicial</th><th>Saldo final</th><th>Saldo retido</th></tr></thead><tbody>${ls.map(o => `<tr><td class="m">${MES3[deKey(o.k).m]}</td><td>${f2(o.x.ini)}</td><td>${f2(o.x.fim)}</td><td class="${(o.x.fim - o.x.ini) < 0 ? 'neg' : ''}">${f2(o.x.fim - o.x.ini)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">RESULTADO LÍQUIDO</td><td>${f2(ls.length ? ls[ls.length - 1].x.fim - ls[0].x.ini : null)}</td></tr></tfoot></table>`;
       const graf = G.colunas(ls.map(o => MES3[deKey(o.k).m]), [{ nome: 'Saldo final', cor: e === 'eco' ? COR.ecoReal : COR.navy, v: ls.map(o => o.x.fim) }], { w: 520, h: 300, rot: fK, bwMax: 30 });
-      h += slide(`saldo-${e}-cons`, e, NOME[e], `Saldos bancários consolidado ${y}`, lado(`<div class="centro">${tab}</div>`, graf + nota(`caixa-${e}`, e.toUpperCase() + '_CAIXA', autoCaixa(e)), 480));
+      if (e === 'cisf') h += slide(`saldo-${e}-cons`, e, NOME[e], `Saldo bancários consolidado ${y}`, `<div class="centro tabsaldo">${tab}</div>`, { cls: 'tcentro' });
+      else h += slide(`saldo-${e}-cons`, e, NOME[e], `Saldos bancários consolidado ${y}`, lado(`<div class="centro">${tab}</div>`, graf + nota(`caixa-${e}`, e.toUpperCase() + '_CAIXA', autoCaixa(e)), 480));
     }
     return h;
   }
@@ -972,7 +1010,7 @@ if (typeof module !== 'undefined') module.exports = G;
     const t = totais[12], mA = totais[11], d0 = series.map(s => ({ n: s.nome, v: s.v[12], a: s.v[0] })).sort((x, y2) => y2.v - x.v)[0];
     const ob = lin(I().obitos, kRef()), obv = ob && ob.obitos != null ? ob.obitos : null;
     const auto = [`${v < 0 ? '▼' : '▲'} ${MESES[ST.ref]}: ${fN(t)} atendimentos, ${fP(v)} vs ${rotK(J[0])} (${fN(totais[0])})`, mA != null ? `● Mês anterior: ${fN(mA)} (${fP(vr(t, mA))})` : '', obv ? `● Óbitos na região: ${fN(obv)} · CISF atendeu ${fPc(t / obv)}` : d0 ? `● Maior volume: ${d0.n} com ${fN(d0.v)}` : ''];
-    return slide('cisf-atend', 'cisf', 'CISF', 'Atendimentos', `${v != null ? `<span class="badge ${v < 0 ? 'neg' : 'pos'}">${fP(v)}</span>` : ''}${graf}${G.legenda(series.concat([{ nome: 'CISF', cor: COR.cisf }]))}${nota('atend-n', 'CISF_OPERACAO', auto, { max: 3, faixa: true })}`);
+    return slide('cisf-atend', 'cisf', 'CISF', 'Atendimentos', `${v != null ? `<span class="badge ${v < 0 ? 'neg' : 'pos'}">${fP(v)}</span>` : ''}${graf}${G.legenda(series.concat([{ nome: 'CISF', cor: COR.cisf }]))}`);
   }
   function sEvolucao(tab, id, emp, titulo, cores) {
     if (!tab) return '';
@@ -981,16 +1019,22 @@ if (typeof module !== 'undefined') module.exports = G;
     const series = anos.map((a, i) => ({ nome: String(a), cor: cores[cores.length - anos.length + i], forte: a === y, ate: a === y ? ST.ref : 11, v: Array.from({ length: 12 }, (_, m) => { const l = lin(tab, key(a, m)); return l ? l.total : null; }) }));
     const ytds = anos.map(a => ({ a, v: somaAno(tab, 'total', a) }));
     const tb = `<table class="mini"><thead><tr><th>YTD jan–${MES3[ST.ref].toLowerCase()}</th>${ytds.map(x => `<th>${x.a}</th>`).join('')}</tr></thead><tbody><tr><td>Total</td>${ytds.map((x, i) => `<td>${fN(x.v)}${i && x.v != null && ytds[i - 1].v ? ` <small class="${x.v >= ytds[i - 1].v ? 'pos' : 'neg'}">${fP(vr(x.v, ytds[i - 1].v))}</small>` : ''}</td>`).join('')}</tr></tbody></table>`;
-    return slide(id, emp, NOME[emp], titulo, G.linhas(series, { w: 1010, h: 380 }) + `<div class="rodape">${G.legenda(series)}${tb}</div>`);
+    return slide(id, emp, NOME[emp], titulo, G.linhas(series, { w: 1010, h: 400 }) + (emp === 'cisf' ? G.legenda(series) : `<div class="rodape">${G.legenda(series)}${tb}</div>`));
   }
   function sMediaDiaria() {
     const a = I().atend; if (!a) return '';
     const J = janela(), v = J.map(k => { const l = lin(a, k); return l && l.total != null ? l.total / diasMes(k) : null; }); if (v[12] == null) return '';
-    return slide('cisf-media', 'cisf', 'CISF', 'Média de atendimentos diários', G.colunas(J.map(rotK), [{ nome: 'Média diária', cor: COR.navy, v }], { w: 1010, h: 430, rot: x => nf1.format(x), bwMax: 30, eixo: true, fmtEixo: x => nf1.format(x) }) + `<p class="hint">Atendimentos do mês ÷ dias corridos do mês.</p>`);
+    return slide('cisf-media', 'cisf', 'CISF', 'Média de atendimentos diários', G.colunas(J.map(rotK), [{ nome: 'Média diária', cor: COR.navy, v }], { w: 1010, h: 430, rot: x => nf1.format(x), bwMax: 30, eixo: true, fmtEixo: x => nf1.format(x) }));
   }
   function sOrcReal(tab, id, emp, titulo, unidade) {
-    const l = lin(tab, kRef()); if (!l || l.orc == null) return '';
+    let l = lin(tab, kRef()); const sv = emp === 'cisf' ? servicos('cisf') : null;
+    if (emp === 'cisf') { if (!sv.orc || sv.real == null) return ''; l = { orc: sv.orc, total: sv.real }; }
+    if (!l || l.orc == null) return '';
     const v = vr(l.total, l.orc), cores = coresEmp(emp);
+    if (emp === 'cisf') {
+      const graf = G.colunas([MES3[ST.ref].toLowerCase()], [{ nome: 'ORÇADO', cor: cores.prev, v: [l.orc] }, { nome: 'REALIZADO', cor: cores.real, v: [l.total] }], { w: 600, h: 360, bwMax: 150, eixo: true });
+      return slide(id, emp, NOME[emp], titulo, `<div class="centro">${caixaG('', `<div class="rel">${graf}<span class="pctam">${fP(v).replace('+', '')}</span></div>${G.legenda([{ nome: 'ORÇADO', cor: cores.prev }, { nome: 'REALIZADO', cor: cores.real }])}`, 680)}</div>`);
+    }
     const yo = somaAno(tab, 'orc', ST.ano), yr = somaAno(tab, 'total', ST.ano);
     return slide(id, emp, NOME[emp], titulo, lado(G.colunas([MESES[ST.ref].toLowerCase()], [{ nome: 'Orçado', cor: cores.prev, v: [l.orc] }, { nome: 'Realizado', cor: cores.real, v: [l.total] }], { w: 560, h: 380, rotGrande: true, bwMax: 150 }) + G.legenda([{ nome: 'Orçado', cor: cores.prev }, { nome: 'Realizado', cor: cores.real }]),
       card('Realizado no mês', fN(l.total), `Orçado: ${fN(l.orc)} ${unidade}`) + card('Variação', fP(v), `${l.total - l.orc > 0 ? '+' : ''}${fN(l.total - l.orc)} ${unidade}`, v < 0 ? 'neg' : 'pos') + (yo != null ? card('Acumulado do ano', fN(yr), `Orçado ${fN(yo)} (${fP(vr(yr, yo))})`, yr < yo ? 'neg' : 'pos') : '')));
@@ -1021,40 +1065,50 @@ if (typeof module !== 'undefined') module.exports = G;
   function sUrnasPct() {
     const u = I().urnas, a = I().atend; if (!u || !a) return '';
     const J = janela(), ur = J.map(k => { const l = lin(u, k); return l ? l.total : null; }), sv = J.map(k => { const l = lin(a, k); return l ? l.total : null; });
-    if (ur[12] == null || sv[12] == null || ur.filter(x => x != null).length < 3) return '';
-    const meta = param('cisf', 'metaUrnas'), pct = J.map((_, i) => ur[i] != null && sv[i] ? ur[i] / sv[i] : null);
-    return slide('cisf-urnas-pct', 'cisf', 'CISF', 'Urnas diferenciadas sobre o total de atendimentos', G.colunas(J.map(rotK), [{ nome: 'Urnas', cor: '#4472C4', v: ur }, { nome: 'Serviços', cor: '#ED7D31', v: sv }], { w: 1010, h: 430, bwMax: 22, pct: { nome: '% serviços', cor: '#7F7F7F', v: pct, meta } }) + G.legenda([{ nome: 'Urnas', cor: '#4472C4' }, { nome: 'Serviços', cor: '#ED7D31' }, { nome: '% serviços', cor: '#7F7F7F' }]), { sub: meta ? `Objetivo: ${fPc(meta)}` : '' });
+    if (ur[12] == null || sv[12] == null) return '';
+    const meta = param('cisf', 'metaUrnas') ?? 0.14, pct = J.map((_, i) => ur[i] != null && sv[i] ? ur[i] / sv[i] : null), p0 = v => `${Math.round(v * 100)}%`;
+    return slide('cisf-urnas-pct', 'cisf', 'CISF', 'Urnas diferenciadas sobre o total de atendimentos', G.colunas(J.map(rotK), [{ nome: 'Urnas #', cor: '#4472C4', v: ur }, { nome: 'serviços', cor: '#ED7D31', v: sv }], { w: 1010, h: 410, bwMax: 22, eixo: true, pct: { nome: '% Serviços', cor: '#7F7F7F', v: pct, meta, semLinhaMeta: true, passo: 0.02, fmt: p0 } }) + G.legenda([{ nome: 'Urnas #', cor: '#4472C4' }, { nome: 'serviços', cor: '#ED7D31' }, { nome: '% Serviços', cor: '#7F7F7F' }]), { sub2: `Objetivo: +${p0(meta)}` });
   }
   function sUrnasPizza() {
-    const u = I().urnas, a = I().atend; if (!u) return '';
-    const y = ST.ano, ms = Array.from({ length: ST.ref + 1 }, (_, m) => m).filter(m => lin(u, key(y, m)));
+    const u = I().urnas; if (!u) return '';
+    const y = ST.ano, todos = Array.from({ length: ST.ref + 1 }, (_, m) => m), ms = todos.filter(m => lin(u, key(y, m)));
     if (!ms.length) return '';
+    const soma = c => ms.reduce((s, m) => { const l = lin(u, key(y, m)); return s + (l && l.v[c] != null ? l.v[c] : 0); }, 0);
+    const ordem = c => ['baldocchi', 'ideal', 'nicacio'].indexOf(norm(c)) + 1 || 9;
+    const itens = u.cols.map((c, i) => ({ rot: c, v: soma(c), cor: corFun(c, i) })).sort((a, b) => ordem(a.rot) - ordem(b.rot)), total = itens.reduce((s, x) => s + x.v, 0); if (!total) return '';
+    const falta = todos.filter(m => !ms.includes(m));
+    const aviso = falta.length ? `<p class="hint" style="text-align:center">Sem urnas de ${falta.map(m => MES3[m].toLowerCase()).join(', ')}/${y}: suba o Controle de Urnas Diferenciadas para fechar o YTD.</p>` : '';
+    return slide('cisf-urnas-pizza', 'cisf', 'CISF', `Urnas diferenciadas vendidas por funerária – YTD ${y}`, `<div class="pizza-ytd"><div class="pz">${G.rosca(itens, { w: 300, pizza: true, rotEscuro: true })}${G.legenda(itens.map(x => ({ nome: x.rot, cor: x.cor })))}</div><span class="total-ytd">TOTAL ${fN(total)}</span></div>${aviso}`);
+  }
+  function sUrnasIndiv() {
+    const u = I().urnas, a = I().atend; if (!u || !a) return '';
+    const y = ST.ano, ms = Array.from({ length: ST.ref + 1 }, (_, m) => m).filter(m => lin(u, key(y, m)) && lin(a, key(y, m))); if (!ms.length) return '';
     const soma = (tab, c) => ms.reduce((s, m) => { const l = lin(tab, key(y, m)); return s + (l && l.v[c] != null ? l.v[c] : 0); }, 0);
-    const itens = u.cols.map((c, i) => ({ rot: c, v: soma(u, c), cor: corFun(c, i) })), total = itens.reduce((s, x) => s + x.v, 0); if (!total) return '';
-    const pct = a ? itens.map(x => { const at = a.cols.find(c => norm(c) === norm(x.rot)); const d = at ? soma(a, at) : 0; return { ...x, p: d ? x.v / d : null }; }) : [];
-    const per = ms.length === ST.ref + 1 ? `YTD ${y}` : ms.length === 1 ? `${MESES[ms[0]].toLowerCase()} ${y}` : `${ms.length} meses de ${y} com dados`;
-    const p1 = G.rosca(itens, { w: 300, pizza: true }), p2 = pct.some(x => x.p) ? G.rosca(pct.map(x => ({ ...x, v: x.p || 0 })), { w: 300, pizza: true, rot: v => fPc(v) }) : '';
-    return slide('cisf-urnas-pizza', 'cisf', 'CISF', `Urnas diferenciadas vendidas por funerária – ${per}`, `<div class="duo pizzas"><div><h4>Quantidade vendida</h4>${p1}<span class="total-box">TOTAL ${fN(total)}</span></div>${p2 ? `<div><h4>% sobre os atendimentos de cada funerária</h4>${p2}</div>` : ''}</div>${G.legenda(itens.map(x => ({ nome: x.rot, cor: x.cor })))}`);
+    const ordem = c => ['baldocchi', 'ideal', 'nicacio'].indexOf(norm(c)) + 1 || 9;
+    const it = u.cols.map((c, i) => { const at = a.cols.find(x => norm(x) === norm(c)), d = at ? soma(a, at) : 0; return { rot: c, cor: corFun(c, i), p: d ? soma(u, c) / d : null }; }).filter(x => x.p).sort((x1, x2) => ordem(x1.rot) - ordem(x2.rot));
+    if (!it.length) return '';
+    return slide('cisf-urnas-indiv', 'cisf', 'CISF', 'Urnas diferenciadas vendidas por funerária individualizada', `<div class="pizza-ytd"><div class="pz">${G.rosca(it.map(x => ({ ...x, v: x.p })), { w: 300, pizza: true, rot: v => p0(v) })}${G.legenda(it.map(x => ({ nome: x.rot, cor: x.cor })))}</div></div>`, { sub2: `YTD ${y}` });
   }
   // ------------------------------------------------------------------ FINANCEIRO (os dois)
   function sReceitas(e) {
     const it = grupo(e, 'REC'); if (!it.length) return '';
-    const r = ST.ref, ms = Array.from({ length: r + 1 }, (_, m) => m);
-    const lt = L(e, T.REC), yr = ytd(lt.real), yo = ytd(lt.orc);
-    const rows = it.filter(x => ytd(x.real) || ytd(x.orc)).map(x => `<tr><td class="tl">${esc(x.nome)}</td>${ms.map(m => `<td>${fK(x.real[m])}</td>`).join('')}<td class="b">${fK(ytd(x.real))}</td><td>${fK(ytd(x.orc))}</td><td class="${tom(vr(ytd(x.real), ytd(x.orc)))}">${fPc(ytd(x.orc) ? ytd(x.real) / ytd(x.orc) : null)}</td></tr>`).join('');
-    const tab = `<table class="tb"><thead><tr><th class="tl">Receita</th>${ms.map(m => `<th>${MES3[m]}</th>`).join('')}<th>YTD real</th><th>YTD orçado</th><th>% do orç.</th></tr></thead><tbody>${rows}<tr class="tot"><td class="tl">Receita total</td>${ms.map(m => `<td>${fK(lt.real[m])}</td>`).join('')}<td>${fK(yr)}</td><td>${fK(yo)}</td><td>${fPc(yo ? yr / yo : null)}</td></tr></tbody></table>`;
-    const auto = it.map(x => ({ n: x.nome, d: ytd(x.real) - ytd(x.orc) })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 3).map(x => `${x.d < 0 ? '▼' : '▲'} ${x.n}: ${sinal(x.d)} vs orçado no ano`);
-    const c = coresEmp(e), graf = G.colunas(ms.map(m => MES3[m]), [{ nome: 'Previsto', cor: c.prev, v: ms.map(m => lt.orc[m]) }, { nome: 'Realizado', cor: c.real, v: ms.map(m => lt.real[m]) }], { w: 660, h: 250, rot: fK, bwMax: 20, rotVertical: false });
-    return slide(`rec-linhas-${e}`, e, NOME[e], `Receitas por serviço ${NOME[e]} – jan a ${MES3[r].toLowerCase()} ${ST.ano}`, tab + `<div class="lado" style="grid-template-columns:minmax(0,1fr) 330px;margin-top:14px;height:auto">${`<div>${graf}${G.legenda([{ nome: 'Receita prevista', cor: c.prev }, { nome: 'Receita realizada', cor: c.real }])}</div>`}${nota(`rec-l-${e}`, e.toUpperCase() + '_RECEITA', auto, { max: 4 })}</div>`);
+    const r = ST.ref, y = ST.ano, ms = Array.from({ length: r + 1 }, (_, m) => m), lt = L(e, T.REC);
+    const n2 = v => v == null ? '' : nf2.format(v), rs = v => v == null ? '' : (v < 0 ? '-' : '') + 'R$' + nf2.format(Math.abs(v));
+    const vis = it.filter(x => ytd(x.real)), parc = vis.find(x => /parceir/i.test(x.nome));
+    const rows = vis.map(x => { const p = x === parc; return `<tr><td class="tl ind">${esc(x.nome)}</td>${ms.map(m => `<td${p && m === r ? ' class="box"' : ''}>${n2(x.real[m])}</td>`).join('')}<td${p ? ' class="box"' : ''}>${rs(ytd(x.real))}</td></tr>`; }).join('');
+    const tab = `<div class="qbcab"><b>${e === 'cisf' ? 'CISF CENTRO INTEGRADO DE SERVIÇOS FUNERÁRIOS LTDA' : 'ECOCREMATÓRIO'}</b><span>Resultado do exercício</span><span class="per">janeiro - ${MESES[r].toLowerCase()}, ${y}</span></div>
+      <table class="qb"><thead><tr><th class="tl"></th>${ms.map(m => `<th>${MES3[m].toUpperCase()} ${y}</th>`).join('')}<th>TOTAL</th></tr></thead><tbody><tr><td class="tl" colspan="${ms.length + 2}">▾ Receita</td></tr>${rows}<tr class="tot"><td class="tl">Receita total</td>${ms.map(m => `<td>${rs(lt.real[m])}</td>`).join('')}<td>${rs(ytd(lt.real))}</td></tr></tbody></table>`;
+    if (!parc || e !== 'cisf') return slide(`rec-linhas-${e}`, e, NOME[e], `Receitas por serviço ${NOME[e]}`, tab);
+    const man = ST.opMan['cisf|margemTerc'] || {}, mg = man.v != null ? man.v / (man.v > 1 ? 100 : 1) : 0.2805, rec = ytd(parc.real);
+    const mini = `<table class="terc"><tr><th>Rec. Terceiros (${y})</th><th>R$ ${nf2.format(rec)}</th></tr><tr><td>Margem Lucro</td><td contenteditable="true" data-opm="cisf|margemTerc|v" title="Clique para alterar a margem">${nf2.format(mg * 100)}%</td></tr><tr class="res"><td>Resultado</td><td>R$ ${nf2.format(rec * mg)}</td></tr></table>`;
+    return slide(`rec-linhas-${e}`, e, NOME[e], `Receitas por serviço ${NOME[e]}`, `<div class="qbwrap">${tab}</div><div class="tercwrap"><span class="seta"></span>${mini}</div>`);
   }
   function sPR(e, k, titulo, marcador) {
     const l = L(e, T[k]); if (!l) return '';
-    const r = ST.ref, p = l.orc[r], v = l.real[r], c = coresEmp(e), menor = k !== 'REC';
-    const yp = ytd(l.orc), yv = ytd(l.real), ant = tot(e, k, 'real', 'mes', ST.ano - 1);
-    const graf = G.colunas([`${MES3[r].toLowerCase()}/${String(ST.ano).slice(2)}`], [{ nome: 'Previsto', cor: c.prev, v: [p] }, { nome: 'Realizado', cor: c.real, v: [v] }], { w: 560, h: 380, rotGrande: true, bwMax: 150, eixo: true, fmtEixo: fN });
-    const d = v - p;
-    return slide(`${k.toLowerCase()}-${e}`, e, NOME[e], `${titulo} regime caixa – ${MESES[r]} ${ST.ano}`, lado(graf + G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }]),
-      card('Realizado', fR(v), `Previsto ${fR(p)}`) + card('Diferença', sinal(d), `${fP(vr(v, p))} sobre o previsto`, tom(d, menor)) + card('Acumulado do ano', fR(yv), `Previsto ${fR(yp)} (${fP(vr(yv, yp))})`, tom(yv - yp, menor)) + (ant != null ? card(`${MES3[r]}/${ST.ano - 1}`, fR(ant), `${fP(vr(v, ant))} vs mesmo mês do ano anterior`) : '')));
+    const r = ST.ref, p = l.orc[r], v = l.real[r], c = coresEmp(e);
+    const TG = { REC: 'Receita', CV: 'Custos Variáveis', DV: 'Despesas Variáveis', DF: 'Despesas Fixas' };
+    const graf = G.colunas([`${MES3[r].toLowerCase()}/${String(ST.ano).slice(2)}`], [{ nome: 'Previsto', cor: c.prev, v: [p] }, { nome: 'Realizado', cor: c.real, v: [v] }], { w: 600, h: 330, bwMax: 170, eixo: true, fmtEixo: x => x ? fN(x) : '-', rotDentro: true });
+    return slide(`${k.toLowerCase()}-${e}`, e, NOME[e], `${titulo} regime caixa – ${MESES[r]} ${ST.ano}`, `<div class="centro">${caixaG(TG[k], graf + G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }]))}</div>`);
   }
   function desvios(lista, menor = true) {
     const r = ST.ref;
@@ -1064,29 +1118,32 @@ if (typeof module !== 'undefined') module.exports = G;
     });
   }
   function sDetalhe(e, ks, titulo, marcador, id) {
-    const it = ks.flatMap(k => grupo(e, k)), r = ST.ref, c = coresEmp(e);
-    const vis = it.filter(x => Math.abs(x.real[r]) > 0.5 || Math.abs(x.orc[r]) > 0.5).sort((a, b) => Math.max(b.real[r], b.orc[r]) - Math.max(a.real[r], a.orc[r]));
+    const r = ST.ref, c = coresEmp(e), ls = lista(e, ks.includes('DF') ? 'DF' : 'VAR');
+    let vis;
+    if (ls) vis = ls.map(x => { const n = L(e, x.conta); return n ? { nome: x.rot, real: n.real, orc: n.orc, kids: n.kids } : null; }).filter(Boolean);
+    else vis = ks.flatMap(k => grupo(e, k)).filter(x => Math.abs(x.real[r]) > 0.5 || Math.abs(x.orc[r]) > 0.5).sort((a, b) => Math.max(b.real[r], b.orc[r]) - Math.max(a.real[r], a.orc[r]));
     if (!vis.length) return '';
-    const graf = G.colunas(vis.map(x => x.nome), [{ nome: 'Previsto', cor: c.prev, v: vis.map(x => x.orc[r]) }, { nome: 'Realizado', cor: c.real, v: vis.map(x => x.real[r]) }], { w: 660, h: 420, bwMax: 30, catLinhas: 3, catQuebra: 13, rot: fK, eixo: true, fmtEixo: fK });
+    const f3 = v => nf0.format(Math.round(v)), df = ks.includes('DF');
+    const graf = G.colunas(vis.map(x => x.nome), [{ nome: 'Previsto', cor: c.prev, v: vis.map(x => x.orc[r]) }, { nome: 'Realizado', cor: c.real, v: vis.map(x => x.real[r]) }], df ? { w: 640, h: 440, bwMax: 30, catLinhas: 2, catQuebra: 13, rot: f3, rotVertical: true, rotCor: true, eixo: true, fmtEixo: x => x ? fN(x) : '-' } : { w: 680, h: 440, bwMax: 30, catRot: true, catRotH: 120, rot: f3, rotVertical: true, rotCor: true, eixo: true, fmtEixo: x => x ? fN(x) : '-' });
     return slide(id, e, NOME[e], `${titulo} regime caixa detalhado – ${MESES[r]} ${ST.ano}`, lado(graf + G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }]), nota(`${id}-n`, marcador, desvios(vis), { max: 5 }), 340));
   }
   function sUnitario(e, ks, titulo, id) {
-    const a = lin(I().atend, kRef()); if (!a || !a.total) return '';
-    const it = ks.flatMap(k => grupo(e, k)), r = ST.ref, c = coresEmp(e), dp = a.orc || null;
-    const vis = it.filter(x => Math.abs(x.real[r]) > 0.5 || Math.abs(x.orc[r]) > 0.5).sort((x1, x2) => x2.real[r] - x1.real[r]);
+    const sv = servicos(e); if (!sv.real) return '';
+    const r = ST.ref, c = coresEmp(e), ls = lista(e, ks.includes('DF') ? 'DF' : 'VAR');
+    let vis;
+    if (ls) vis = ls.map(x => { const n = L(e, x.conta); return n ? { nome: x.rot, real: n.real, orc: n.orc } : null; }).filter(Boolean);
+    else vis = ks.flatMap(k => grupo(e, k)).filter(x => Math.abs(x.real[r]) > 0.5 || Math.abs(x.orc[r]) > 0.5).sort((x1, x2) => x2.real[r] - x1.real[r]);
     if (!vis.length) return '';
-    const graf = G.colunas(vis.map(x => x.nome), [{ nome: 'Previsto', cor: c.prev, v: vis.map(x => dp ? x.orc[r] / dp : null) }, { nome: 'Realizado', cor: c.real, v: vis.map(x => x.real[r] / a.total) }], { w: 1010, h: 420, bwMax: 34, catLinhas: 3, catQuebra: 15, rot: x => fN(x), eixo: true });
-    return slide(id, e, NOME[e], `${titulo} regime caixa unitário – ${MESES[r]} ${ST.ano}`, graf + G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }]) + `<p class="hint">R$ por atendimento: previsto ÷ ${dp ? fN(dp) + ' atendimentos orçados' : '(sem orçado de atendimentos)'} · realizado ÷ ${fN(a.total)} atendimentos realizados.</p>`);
+    const graf = G.colunas(vis.map(x => x.nome), [{ nome: 'Previsto', cor: c.prev, v: vis.map(x => sv.orc ? x.orc[r] / sv.orc : null) }, { nome: 'Realizado', cor: c.real, v: vis.map(x => x.real[r] / sv.real) }], { w: 760, h: 440, bwMax: 34, catLinhas: 2, catQuebra: 20, rot: x => fN(x), rotVertical: true, rotCor: true, eixo: true, fmtEixo: x => x ? fN(x) : '-' });
+    return slide(id, e, NOME[e], `${titulo} regime caixa unitário – ${MESES[r]} ${ST.ano}`, `<div class="esq">${graf}${G.legenda([{ nome: 'Previsto', cor: c.prev }, { nome: 'Realizado', cor: c.real }])}</div>`);
   }
   function sCascata(e, modo) {
     const g = k => tot(e, k, 'real', modo); if (g('REC') == null) return '';
     const c = coresEmp(e), passos = [{ rot: 'Receita', v: g('REC'), total: true }, { rot: 'Custo Variável', v: -g('CV') }, { rot: 'Despesas Variáveis', v: -g('DV') }, { rot: 'Despesas Fixas', v: -g('DF') }, { rot: 'Resultado Operacional', v: g('RO'), total: true }];
-    const ro = g('RO'), roO = tot(e, 'RO', 'orc', modo), roA = tot(e, 'RO', 'real', modo, ST.ano - 1);
-    const auto = [`${ro < roO ? '▼' : '▲'} Resultado: ${fR(ro)} contra ${fR(roO)} previstos (${sinal(ro - roO)})`, roA != null ? `● ${modo === 'mes' ? `${MES3[ST.ref]}/${ST.ano - 1}` : `Acumulado ${ST.ano - 1}`}: ${fR(roA)}` : '', `● Margem operacional: ${fPc(ro / g('REC'))} da receita`];
     const tt = modo === 'mes' ? `Resultado operacional regime caixa – ${MESES[ST.ref]} ${ST.ano}` : `Resultado operacional regime caixa – acumulado ${ST.ano}`;
-    return slide(`res-${modo}-${e}`, e, NOME[e], tt, lado(G.cascata(passos, { w: 680, h: 420, cores: c }), nota(`res-${modo}-${e}`, modo === 'acum' ? e.toUpperCase() + '_RESULTADO' : null, auto, { max: 4 }), 300));
+    const leg = G.legenda([{ nome: 'Aumento', cor: c.total }, { nome: 'Diminuição', cor: c.menos }, { nome: 'Total', cor: c.fim }]);
+    return slide(`res-${modo}-${e}`, e, NOME[e], tt, `<div class="centro">${caixaG(modo === 'mes' ? 'Resultado Operacional' : 'Resultado Operacional Acumulado', leg + G.cascata(passos, { w: 760, h: 380, cores: c, fmtP: p0 }), 800)}</div>`);
   }
-
   // ------------------------------------------------------------------ ECO · operação
   function sAportes() {
     const ap = grupo('eco', 'OL').filter(x => /aporte/i.test(x.nome)); if (!ap.length) return '';
@@ -1207,7 +1264,7 @@ if (typeof module !== 'undefined') module.exports = G;
     const I1 = I();
     if (soExtrato('cisf')) p.push(`caixa CISF: só o ${soExtrato('cisf')} veio do extrato do fechamento; faltam as outras contas (XP Investimentos) para o caixa disponível do OPR`);
     ['cisf', 'eco'].filter(e => Q(e)).forEach(e => { const fc = contasFaltando(e, k); if (fc.length) p.push(`saldo ${fc.join(' e ')} ${NOME[e]} de ${m} (sem ela o caixa consolidado e o OPR ficam em branco)`); else if (!saldoCons(e, k)) p.push(`saldos bancários ${NOME[e]} de ${m}`); if (!saldoCons(e, key(y - 1, ST.ref))) p.push(`saldo ${NOME[e]} de ${MES3[ST.ref].toLowerCase()}/${y - 1} (caixa do OPR)`); });
-    if (!lin(I1.atend, k)) p.push(`atendimentos CISF de ${m}`); else if (lin(I1.atend, k).orc == null) p.push(`atendimentos orçados CISF de ${m}`);
+    if (!lin(I1.atend, k)) p.push(`atendimentos CISF de ${m}`); else if (servicos('cisf').orc == null) p.push(`atendimentos orçados CISF de ${m} (aba Mês da Base Gráfica)`);
     if (I1.atend && somaAno(I1.atend, 'orc', y) == null && paramExato('cisf', 'orcYtd', k) == null) p.push('atendimentos orçados do ano (mês a mês ou o total YTD em Parâmetros) para o OPR');
     if (I1.atend && somaAno(I1.atend, 'total', y - 1) == null) p.push(`atendimentos de todos os meses de ${y - 1} (OPR)`);
     if (lin(I1.atend, k) && lin(I1.atend, k).eco == null) p.push(`cremados no ECO de ${m} (atendimentos do CISF que foram cremados)`);
@@ -1285,7 +1342,7 @@ DADOS:
   function render() {
     pagina = 0;
     const sec = [];
-    const cisf = Q('cisf') ? [sDivisor('cisf'), sOPR('cisf'), sSaldos('cisf'), sAtendimentos(), sEvolucao(I().atend, 'cisf-evol', 'cisf', 'Evolução de atendimentos', ['#A9D18E', '#C55A11', '#203864']), sMediaDiaria(), sOrcReal(I().atend, 'cisf-orc', 'cisf', `Atendimentos – orçado x realizado ${ST.ano}`, 'atendimentos'), sParceiros(), sReceitas('cisf'), sUrnas(), sUrnasPct(), sUrnasPizza(),
+    const cisf = Q('cisf') ? [sOPR('cisf'), sSaldos('cisf'), sAtendimentos(), sEvolucao(I().atend, 'cisf-evol', 'cisf', 'Evolução de atendimentos', ['#A9D18E', '#C55A11', '#203864']), sMediaDiaria(), sOrcReal(I().atend, 'cisf-orc', 'cisf', `Atendimentos – orçado x realizado ${ST.ano}`, 'atendimentos'), sParceiros(), sReceitas('cisf'), sUrnas(), sUrnasPct(), sUrnasPizza(), sUrnasIndiv(),
       sPR('cisf', 'REC', 'Receita'), sPR('cisf', 'CV', 'Custos variáveis'), sPR('cisf', 'DV', 'Despesas variáveis'), sDetalhe('cisf', ['CV', 'DV'], 'Custos e despesas variáveis', 'CISF_VARIAVEIS', 'cisf-var-det'), sUnitario('cisf', ['CV', 'DV'], 'Custos e despesas variáveis', 'cisf-var-unit'),
       sPR('cisf', 'DF', 'Despesas fixas'), sDetalhe('cisf', ['DF'], 'Despesas fixas', 'CISF_FIXAS', 'cisf-df-det'), sUnitario('cisf', ['DF'], 'Despesas fixas', 'cisf-df-unit'), sCascata('cisf', 'mes'), sCascata('cisf', 'acum'), sImagens('cisf')] : [];
     const eco = Q('eco') ? [sDivisor('eco'), sOPR('eco'), sSaldos('eco'), sAportes(), sSociasYTD(), sLicPart(), sCremacoes(), sOrcReal(I().crem, 'eco-orc', 'eco', `Atendimentos orçado x realizado ${ST.ano}`, 'cremações'), sEvolucao(I().crem, 'eco-comp', 'eco', 'Comparativo atendimentos', ['#00B050', '#ED7D31', '#203864']), sCerimonial(), sDesde2020(), sPctEcoCisf(), sSociasCremCer(), sLicenciadas(),
@@ -1330,11 +1387,13 @@ DADOS:
       else if (Dados.ehUrnasControle(wb)) controle = Dados.lerUrnasControle(wb);
       else if (Dados.ehParceiras(wb)) controle = Dados.lerParceiras(wb);
       if (controle) { ST.fechs = ST.fechs.filter(x => x.arquivo !== controle.arquivo).concat([controle]); usou = true; }
+      const baseCtl = Dados.ehBase(wb) ? Dados.lerBase(wb) : null;
       for (const qb of wb.abas.filter(Dados.ehQB)) {
         try { const q = Dados.lerQB(qb.grid, f.name); if (!q.emp) throw new Error('não reconheci se é CISF ou Ecocrematório (título do relatório)');
           if (q.regime === 'competencia') { ST.ignorados.push(`${f.name}: QuickBooks ${NOME[q.emp]} ${q.ano} em regime de competência (a apresentação usa caixa)`); usou = true; continue; } q.arquivo = `${f.name} › ${qb.nome}`; const ja = ST.qb[q.emp][q.ano]; if (!ja || (q.exportado || 0) >= (ja.exportado || 0)) ST.qb[q.emp][q.ano] = q; /* fica o relatório exportado mais recente */ empArq = empArq || q.emp; usou = true; }
         catch (e) { erros.push(`${f.name} › ${qb.nome}: ${e.message}`); }
       }
+      if (baseCtl) { ST.base[empArq || 'cisf'] = baseCtl; usou = true; }
       if (wb.abas.some(a => /^opr /.test(norm(a.nome)))) { ST.oprTpl = f; ST.oprTplDados = lerOprTpl(wb); usou = true; }
       if (!controle && Dados.ehIndicadores(wb)) { ST.ind = Dados.juntarIndicadores(ST.ind, Dados.lerIndicadores(wb, empArq || 'cisf')); usou = true; }
       if (!usou) erros.push(`${f.name}: não reconheci (esperava as abas do QuickBooks e as abas operacionais)`);
@@ -1345,7 +1404,8 @@ DADOS:
       ST.ano = Math.max(...anos);
       // mês de fechamento = último mês com a coluna Real preenchida, ignorando o mês em que o relatório foi exportado (ainda em andamento)
       const fech = ['cisf', 'eco'].map(e => Q(e)).filter(Boolean).map(q => Math.max(0, q.ultimoReal));
-      const auto = fech.length ? Math.min(...fech) : 11;
+      let auto = fech.length ? Math.min(...fech) : 11;
+      const bm = Object.values(ST.base).map(B => B.mes).filter(m => m != null); if (bm.length) auto = Math.min(...bm);
       if (ST.ref == null || ST.ref === ST.refAuto) ST.ref = auto; ST.refAuto = auto;
       $('#sel-mes').innerHTML = MESES.map((m, i) => `<option value="${i}"${i === ST.ref ? ' selected' : ''}>${m}/${ST.ano}${i === auto ? ' (último Real fechado)' : ''}</option>`).join('');
     }
