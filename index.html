@@ -36,8 +36,10 @@ main{padding:22px;min-width:0;overflow-x:auto}
 .slide .t .t2{display:block}
 .gcaixa{border:1px solid #d9d9d9;padding:10px 14px 6px;margin-top:8px;background:#fff}.gtit{text-align:center;font-weight:700;font-size:14px;color:#262626;margin-bottom:4px}
 .rel{position:relative}.pctam{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);background:#FFFF00;font-size:11px;padding:1px 6px;color:#C00000}
-.slide.tcentro .t{text-align:center;color:#000;text-transform:uppercase}.tabsaldo{margin-top:24px}.tabsaldo table{font-size:12px}
+.slide.tcentro .t{text-align:center;color:#000;text-transform:uppercase}.tabsaldo{margin-top:30px}.tabsaldo table{font-size:15.5px}.tabsaldo table td,.tabsaldo table th{padding:5px 12px}.tabsaldo table.tv:not(.estreita){font-size:13.5px}.tabsaldo table.tv:not(.estreita) td,.tabsaldo table.tv:not(.estreita) th{padding:4px 9px;white-space:nowrap}.tabsaldo table.estreita{min-width:560px}.slide.tcentro .obs{font-size:14px;margin:18px 0 0 20px;line-height:1.5}
 .esq{width:760px}
+.slide.pendente{opacity:.92;outline:3px dashed #E1A100;outline-offset:-3px}@media print{.slide.pendente,.falta{display:none!important}}
+.falta{font-size:11.5px;color:#9C5700;background:#FFF4D6;border-left:3px solid #E1A100;padding:4px 10px;margin:6px 0 0;display:inline-block}
 .slide.fin svg .x{font-size:13px;fill:#404040}.slide.fin svg .ax{font-size:12.5px}.slide.fin svg .vs{font-size:13.5px;font-weight:700}.slide.fin svg .vb{font-size:16px}.slide.fin svg .vin{font-size:14px}.slide.fin .lg-i,.slide.fin .leg{font-size:13px}
 .slide.fin table.qb{font-size:10.5px;table-layout:auto}.slide.fin table.qb th{font-size:9.5px;padding:5px 3px}.slide.fin table.qb td{padding:5px 3px}.slide.fin table.qb td.tl{white-space:normal;min-width:150px;max-width:190px}
 .st .lnk{background:none;border:0;color:#C00000;text-decoration:underline;cursor:pointer;padding:0;font-size:11px;align-self:flex-start}
@@ -180,7 +182,7 @@ body.apresentando #pctrl:hover{opacity:1}#ptit{color:var(--ink2);max-width:320px
     <button class="bt" id="limpar-img" type="button">Tirar imagens</button>
     <h5 class="so-pronto">Sumário</h5><nav id="indice"></nav>
     <p class="hint">Os arquivos são lidos só neste navegador. O único dado que sai daqui é o texto que você mesmo cola no Claude.</p>
-    <p class="hint" style="opacity:.7">Versão 03/12/2026 12:08</p>
+    <p class="hint" style="opacity:.7">Versão 03/12/2026 14:47</p>
   </aside>
   <main>
     <div id="drop">
@@ -460,14 +462,14 @@ const Dados = (() => {
   function saldos(grid, padrao) {
     let hr = cabecalho(grid, /^empresa$/); if (hr < 0) hr = cabecalho(grid, /^conta$/); if (hr < 0) return null;
     const h = grid[hr].map(norm), ix = re => h.findIndex(v => re.test(v));
-    const iE = ix(/^empresa/), iC = ix(/^conta/), iM = ix(/^mes/), iI = ix(/^saldo inicial/), iF = ix(/^saldo final/), iR = ix(/^rendim/), iA = ix(/^aplica/), iS = ix(/^resgat/), iIR = ix(/^ir$/), iO = ix(/^observ/);
+    const iE = ix(/^empresa/), iC = ix(/^conta/), iM = ix(/^mes/), iI = ix(/^saldo inicial/), iF = ix(/^saldo final/), iR = ix(/^rendim/), iA = ix(/^aplica/), iS = ix(/^resgat/), iIR = ix(/^ir$/), iO = ix(/^observ/), iCDI = ix(/cdi/);
     const out = { cisf: {}, eco: {} };
     for (let r = hr + 1; r < grid.length; r++) {
       const row = grid[r]; if (!row) continue;
       const e = iE < 0 ? padrao : /eco/.test(norm(row[iE])) ? 'eco' : /cisf/.test(norm(row[iE])) ? 'cisf' : padrao, k = mesDe(row[iM]);
       if (!e || k == null) continue;
       const conta = String(row[iC] || 'Conta').trim();
-      (out[e][conta] = out[e][conta] || new Map()).set(k, { ini: num(row[iI]), fim: num(row[iF]), rend: num(row[iR]), apl: num(row[iA]), resg: num(row[iS]), ir: num(row[iIR]), obs: iO >= 0 && row[iO] ? String(row[iO]).trim() : '' });
+      (out[e][conta] = out[e][conta] || new Map()).set(k, { ini: num(row[iI]), fim: num(row[iF]), rend: num(row[iR]), apl: num(row[iA]), resg: num(row[iS]), ir: num(row[iIR]), cdi: iCDI >= 0 ? num(row[iCDI]) : null, obs: iO >= 0 && row[iO] ? String(row[iO]).trim() : '' });
     }
     return out;
   }
@@ -870,6 +872,9 @@ if (typeof module !== 'undefined') module.exports = G;
     const B = ST.base[e], l = e === 'cisf' ? lin(I().atend, kRef()) : null, okB = B && (B.mes == null || B.mes === ST.ref);
     return { orc: okB && B.orcServ != null ? B.orcServ : l && l.orc != null ? l.orc : null, real: l && l.total != null ? l.total : okB ? B.realServ : null };
   }
+  const mesesTxt = ks => ks.map(k => rotK(k)).join(', ');
+  const URNAS_FONTE = 'Suba o <b>Controle de Urnas Diferenciadas</b> (ou os Fechamentos dos meses que faltam).';
+  const faltaNota = (ks, oq) => ks.length ? `<p class="falta">Sem ${oq} de ${mesesTxt(ks)}.</p>` : '';
   const caixaG = (titulo, corpo, larg = 640) => `<div class="gcaixa" style="width:${larg}px">${titulo ? `<div class="gtit">${esc(titulo)}</div>` : ''}${corpo}</div>`;
   const p0 = v => v == null || !isFinite(v) ? '' : `${Math.round(v * 100)}%`;
 
@@ -878,6 +883,7 @@ if (typeof module !== 'undefined') module.exports = G;
   function slide(id, emp, secao, titulo, corpo, o = {}) {
     pagina++;
     const lg = emp === 'cisf' ? '' : emp && ST.logos[emp] ? `<img class="lg" src="${ST.logos[emp]}" alt="">` : emp ? `<span class="emp">${NOME[emp]}</span>` : '';
+    if (/^<div class="pend">/.test(corpo) || corpo.startsWith('<div class="centro tabsaldo"><div class="pend">')) { pagina--; o = { ...o, cls: (o.cls || '') + ' pendente', semPe: true }; }
     return `<section class="slide ${emp || ''} ${o.cls || ''}" id="${id}" data-secao="${esc(secao)}" data-titulo="${esc(titulo)}">${o.cru ? corpo : `<h2 class="t">${esc(titulo)}${o.sub2 ? `<span class="t2">${esc(o.sub2)}</span>` : ''}${o.sub ? `<small>${o.sub}</small>` : ''}</h2><div class="c">${corpo}</div>`}${o.semPe ? '' : `<div class="pe">${lg}<span class="nr">${pagina}</span></div>`}</section>`;
   }
   const TONS = { '▲': 'up', '▼': 'down', '●': 'neu' };
@@ -967,9 +973,11 @@ if (typeof module !== 'undefined') module.exports = G;
 
   // ------------------------------------------------------------------ SALDOS
   function sSaldos(e) {
-    const S = I().saldos && I().saldos[e]; if (!S) return '';
+    const S = (I().saldos && I().saldos[e]) || {};
     const y = ST.ano, r = ST.ref, meses = Array.from({ length: r + 1 }, (_, m) => key(y, m));
     const contas = Object.keys(S).filter(c => meses.some(k => S[c].has(k)));
+    if (e === 'cisf') return sSaldosCisf(S, contas, meses);
+    if (!contas.length) return '';
     let h = '';
     const verde = e === 'eco' ? 'tv eco' : 'tv';
     contas.forEach((c, ci) => {
@@ -998,6 +1006,31 @@ if (typeof module !== 'undefined') module.exports = G;
     }
     return h;
   }
+  // CISF: os três quadros do modelo (Extrato Santander, XP, Consolidado), sempre, com o que faltar indicado
+  function sSaldosCisf(S, contas, meses) {
+    if (!Q('cisf')) return '';
+    const y = ST.ano, cS = contas.find(c => /santander/i.test(c)), cX = contas.find(c => /\bxp\b|invest/i.test(c));
+    const tabela = (titulo, ls) => `<table class="tv estreita"><thead><tr><th colspan="4">${esc(titulo)}</th></tr><tr><th>Mês</th><th>Saldo inicial</th><th>Saldo final</th><th>Saldo retido</th></tr></thead><tbody>${ls.map(o => `<tr><td class="m">${MES3[deKey(o.k).m]}</td><td>${f2(o.x.ini)}</td><td>${f2(o.x.fim)}</td><td class="${(o.x.fim - o.x.ini) < 0 ? 'neg' : ''}">${f2(o.x.fim - o.x.ini)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">RESULTADO LÍQUIDO</td><td>${f2(ls.length ? ls[ls.length - 1].x.fim - ls[0].x.ini : null)}</td></tr></tfoot></table>`;
+    let h = '';
+    // Santander
+    if (cS) { const ls = meses.map(k => ({ k, x: S[cS].get(k) })).filter(o => o.x), falta = meses.filter(k => !S[cS].has(k));
+      h += slide('saldo-cisf-0', 'cisf', 'CISF', 'Extrato Santander', `<div class="centro tabsaldo">${tabela(`SANTANDER ${y}`, ls)}</div>${falta.length ? `<p class="falta">Sem extrato de ${mesesTxt(falta)}: suba o Fechamento desses meses (aba Saldo Bancário).</p>` : ''}`, { cls: 'tcentro' }); }
+    else h += slide('saldo-cisf-0', 'cisf', 'CISF', 'Extrato Santander', vazio(`Não há extrato do Santander de jan a ${MES3[ST.ref].toLowerCase()}/${y}. Suba o Fechamento de cada mês (a aba Saldo Bancário traz o extrato).`), { cls: 'tcentro' });
+    // XP e demais contas (vêm da aba Saldos)
+    const outras = contas.filter(c => c !== cS && !/so total/i.test(norm(c)));
+    outras.forEach((c, i) => {
+      const M = S[c], ls = meses.map(k => ({ k, x: M.get(k) })).filter(o => o.x), cdi = ls.some(o => o.x.cdi != null), inv = ls.some(o => o.x.rend != null || o.x.apl != null || o.x.resg != null), sm = f => ls.reduce((s, o) => s + (o.x[f] || 0), 0);
+      const tab = inv ? `<table class="tv"><thead><tr><th colspan="${cdi ? 9 : 8}">${esc(c.toUpperCase())} ${y}</th></tr><tr><th>Mês</th><th>Saldo inicial</th><th>Rendimentos</th><th>%</th><th>Aplicações</th><th>Resgastes</th><th>IR</th><th>Saldo final</th>${cdi ? '<th>Rentabilidade bruta CDI %</th>' : ''}</tr></thead><tbody>${ls.map(o => `<tr><td class="m">${MES3[deKey(o.k).m]}</td><td>${f2(o.x.ini)}</td><td>${f2(o.x.rend)}</td><td>${o.x.rend != null && o.x.ini ? nf1.format(o.x.rend / o.x.ini * 100) + '%' : ''}</td><td>${f2(o.x.apl)}</td><td>${f2(o.x.resg)}</td><td>${f2(o.x.ir)}</td><td>${f2(o.x.fim)}</td>${cdi ? `<td>${o.x.cdi != null ? nf2.format(o.x.cdi * (Math.abs(o.x.cdi) <= 5 ? 100 : 1)) + '%' : ''}</td>` : ''}</tr>`).join('')}</tbody><tfoot><tr><td colspan="2">RESULTADO INVESTIMENTO</td><td>R$ ${f2(sm('rend'))}</td><td>-</td><td>R$ ${f2(sm('apl'))}</td><td>R$ ${f2(sm('resg'))}</td><td>${f2(sm('ir'))}</td><td></td>${cdi ? '<td></td>' : ''}</tr></tfoot></table>` : tabela(`${c.toUpperCase()} ${y}`, ls);
+      const obs = ls.filter(o => o.x.obs).map(o => `${MESES[deKey(o.k).m]}: ${o.x.obs}`);
+      h += slide(`saldo-cisf-${i + 1}`, 'cisf', 'CISF', inv ? `Saldo investimento ${c} ${y}` : `Saldo bancário ${c} ${y}`, `<div class="centro tabsaldo">${tab}</div>${obs.length ? `<div class="obs">${obs.map(esc).join('<br>')}</div>` : ''}`, { cls: 'tcentro' });
+    });
+    if (!cX && !outras.length) h += slide('saldo-cisf-xp', 'cisf', 'CISF', `Saldo investimento XP ${y}`, vazio('Não há saldos da XP. Eles não estão no Fechamento nem na Base Gráfica: mande a planilha ou o extrato da XP com saldo inicial, rendimentos, aplicações, resgates, IR e saldo final de cada mês.'), { cls: 'tcentro' });
+    // consolidado
+    const lc = meses.map(k => ({ k, x: saldoCons('cisf', k) })).filter(o => o.x);
+    h += outras.length && lc.length ? slide('saldo-cisf-cons', 'cisf', 'CISF', `Saldo bancários consolidado ${y}`, `<div class="centro tabsaldo">${tabela(`CONSOLIDADO ${y}`, lc)}</div>`, { cls: 'tcentro' })
+      : slide('saldo-cisf-cons', 'cisf', 'CISF', `Saldo bancários consolidado ${y}`, vazio('O consolidado soma Santander + XP: aparece quando houver as duas contas.'), { cls: 'tcentro' });
+    return h;
+  }
   function autoCaixa(e) {
     const y = ST.ano, r = ST.ref, a = saldoCons(e, key(y, r)), z = saldoCons(e, key(y, 0)), ant = saldoCons(e, key(y - 1, r)); if (!a) return [];
     return [`● Saldo final de ${MES3[r].toLowerCase()}: ${fR(a.fim)} (${sinal(a.fim - a.ini)} no mês)`, z ? `● No ano: ${sinal(a.fim - z.ini)} desde 31/12/${y - 1}` : '', ant ? `● Mesmo mês de ${y - 1}: ${fR(ant.fim)} (${fP(vr(a.fim, ant.fim))})` : ''];
@@ -1022,7 +1055,8 @@ if (typeof module !== 'undefined') module.exports = G;
     const series = anos.map((a, i) => ({ nome: String(a), cor: cores[cores.length - anos.length + i], forte: a === y, ate: a === y ? ST.ref : 11, v: Array.from({ length: 12 }, (_, m) => { const l = lin(tab, key(a, m)); return l ? l.total : null; }) }));
     const ytds = anos.map(a => ({ a, v: somaAno(tab, 'total', a) }));
     const tb = `<table class="mini"><thead><tr><th>YTD jan–${MES3[ST.ref].toLowerCase()}</th>${ytds.map(x => `<th>${x.a}</th>`).join('')}</tr></thead><tbody><tr><td>Total</td>${ytds.map((x, i) => `<td>${fN(x.v)}${i && x.v != null && ytds[i - 1].v ? ` <small class="${x.v >= ytds[i - 1].v ? 'pos' : 'neg'}">${fP(vr(x.v, ytds[i - 1].v))}</small>` : ''}</td>`).join('')}</tr></tbody></table>`;
-    return slide(id, emp, NOME[emp], titulo, G.linhas(series, { w: 1010, h: 400 }) + (emp === 'cisf' ? G.legenda(series) : `<div class="rodape">${G.legenda(series)}${tb}</div>`));
+    const falta3 = emp === 'cisf' && !anos.includes(y - 2) ? `<p class="falta">Falta ${y - 2}: suba um Fechamento de ${y - 1} (ele traz os atendimentos de ${y - 2} e ${y - 1}).</p>` : '';
+    return slide(id, emp, NOME[emp], titulo, G.linhas(series, { w: 1010, h: 400 }) + (emp === 'cisf' ? G.legenda(series) + falta3 : `<div class="rodape">${G.legenda(series)}${tb}</div>`));
   }
   function sMediaDiaria() {
     const a = I().atend; if (!a) return '';
@@ -1056,26 +1090,26 @@ if (typeof module !== 'undefined') module.exports = G;
     return slide('cisf-parc', 'cisf', 'CISF', 'Atendimentos de parceiros CISF', G.colunas(J.map(rotK), series, { w: 1010, h: 400, empilhado: true, linha: { nome: 'Total', cor: '#1F4E79', v: totais, destaque: true }, bwMax: 34 }) + `<div class="rodape">${G.legenda(series)}${box}</div>`);
   }
   function sUrnas() {
-    const u = I().urnas; if (!u) return '';
-    const J = janela(), ls = J.map(k => lin(u, k)); if (!ls[12]) return '';
+    const u = I().urnas, J = janela(), ls = J.map(k => lin(u, k));
+    if (!u || !ls.some(Boolean)) return Q('cisf') ? slide('cisf-urnas', 'cisf', 'CISF', 'Urnas diferenciadas', vazio(`Não há urnas diferenciadas de ${rotK(J[0])} a ${rotK(J[12])}. ${URNAS_FONTE}`)) : '';
+    const faltaU = J.filter((k, i) => !ls[i]);
     const series = u.cols.map((c, i) => ({ nome: c, cor: corFun(c, i), v: ls.map(l => l && l.v[c] != null ? l.v[c] : null) }));
     if (false) {
       const l = ls[12], it = u.cols.map((c, i) => ({ c, v: l.v[c] || 0, cor: corFun(c, i) }));
       return slide('cisf-urnas', 'cisf', 'CISF', `Urnas diferenciadas – ${MESES[ST.ref].toLowerCase()} ${ST.ano}`, lado(G.colunas(it.map(x => x.c), it.map((x, i) => ({ nome: x.c, cor: x.cor, v: it.map((_, j) => j === i ? x.v : null) })), { w: 620, h: 380, rotGrande: true, bwMax: 90 }), card('Total do mês', fN(l.total), lin(I().atend, kRef()) ? `${fPc(l.total / lin(I().atend, kRef()).total)} dos ${fN(lin(I().atend, kRef()).total)} atendimentos` : '') + `<p class="hint">Histórico mensal aparece quando houver urnas de pelo menos 3 meses (aba Urnas ou fechamentos anteriores).</p>`, 320));
     }
-    return slide('cisf-urnas', 'cisf', 'CISF', 'Urnas diferenciadas', G.colunas(J.map(rotK), series, { w: 1010, h: 430, bwMax: 18, eixo: true }) + G.legenda(series));
+    return slide('cisf-urnas', 'cisf', 'CISF', 'Urnas diferenciadas', G.colunas(J.map(rotK), series, { w: 1010, h: 430, bwMax: 18, eixo: true }) + G.legenda(series) + faltaNota(faltaU, 'urnas'));
   }
   function sUrnasPct() {
-    const u = I().urnas, a = I().atend; if (!u || !a) return '';
-    const J = janela(), ur = J.map(k => { const l = lin(u, k); return l ? l.total : null; }), sv = J.map(k => { const l = lin(a, k); return l ? l.total : null; });
-    if (ur[12] == null || sv[12] == null) return '';
+    const u = I().urnas, a = I().atend, J = janela();
+    const ur = J.map(k => { const l = lin(u, k); return l ? l.total : null; }), sv = J.map(k => { const l = lin(a, k); return l ? l.total : null; });
+    if (!u || !a || !ur.some((x, i) => x != null && sv[i] != null)) return Q('cisf') ? slide('cisf-urnas-pct', 'cisf', 'CISF', 'Urnas diferenciadas sobre o total de atendimentos', vazio(`Faltam urnas e/ou atendimentos de ${rotK(J[0])} a ${rotK(J[12])}. ${URNAS_FONTE}`), { sub2: 'Objetivo: +14%' }) : '';
     const meta = param('cisf', 'metaUrnas') ?? 0.14, pct = J.map((_, i) => ur[i] != null && sv[i] ? ur[i] / sv[i] : null), p0 = v => `${Math.round(v * 100)}%`;
-    return slide('cisf-urnas-pct', 'cisf', 'CISF', 'Urnas diferenciadas sobre o total de atendimentos', G.colunas(J.map(rotK), [{ nome: 'Urnas #', cor: '#4472C4', v: ur }, { nome: 'serviços', cor: '#ED7D31', v: sv }], { w: 1010, h: 410, bwMax: 22, eixo: true, pct: { nome: '% Serviços', cor: '#7F7F7F', v: pct, meta, semLinhaMeta: true, passo: 0.02, fmt: p0 } }) + G.legenda([{ nome: 'Urnas #', cor: '#4472C4' }, { nome: 'serviços', cor: '#ED7D31' }, { nome: '% Serviços', cor: '#7F7F7F' }]), { sub2: `Objetivo: +${p0(meta)}` });
+    return slide('cisf-urnas-pct', 'cisf', 'CISF', 'Urnas diferenciadas sobre o total de atendimentos', G.colunas(J.map(rotK), [{ nome: 'Urnas #', cor: '#4472C4', v: ur }, { nome: 'serviços', cor: '#ED7D31', v: sv }], { w: 1010, h: 410, bwMax: 22, eixo: true, pct: { nome: '% Serviços', cor: '#7F7F7F', v: pct, meta, semLinhaMeta: true, passo: 0.02, fmt: p0 } }) + G.legenda([{ nome: 'Urnas #', cor: '#4472C4' }, { nome: 'serviços', cor: '#ED7D31' }, { nome: '% Serviços', cor: '#7F7F7F' }]) + faltaNota(J.filter((k, i) => ur[i] == null), 'urnas'), { sub2: `Objetivo: +${p0(meta)}` });
   }
   function sUrnasPizza() {
-    const u = I().urnas; if (!u) return '';
-    const y = ST.ano, todos = Array.from({ length: ST.ref + 1 }, (_, m) => m), ms = todos.filter(m => lin(u, key(y, m)));
-    if (!ms.length) return '';
+    const u = I().urnas, y = ST.ano, todos = Array.from({ length: ST.ref + 1 }, (_, m) => m), ms = todos.filter(m => lin(u, key(y, m)));
+    if (!u || !ms.length) return Q('cisf') ? slide('cisf-urnas-pizza', 'cisf', 'CISF', `Urnas diferenciadas vendidas por funerária – YTD ${y}`, vazio(`Não há urnas de jan a ${MES3[ST.ref].toLowerCase()}/${y}. ${URNAS_FONTE}`)) : '';
     const soma = c => ms.reduce((s, m) => { const l = lin(u, key(y, m)); return s + (l && l.v[c] != null ? l.v[c] : 0); }, 0);
     const ordem = c => ['baldocchi', 'ideal', 'nicacio'].indexOf(norm(c)) + 1 || 9;
     const itens = u.cols.map((c, i) => ({ rot: c, v: soma(c), cor: corFun(c, i) })).sort((a, b) => ordem(a.rot) - ordem(b.rot)), total = itens.reduce((s, x) => s + x.v, 0); if (!total) return '';
@@ -1084,13 +1118,13 @@ if (typeof module !== 'undefined') module.exports = G;
     return slide('cisf-urnas-pizza', 'cisf', 'CISF', `Urnas diferenciadas vendidas por funerária – YTD ${y}`, `<div class="pizza-ytd"><div class="pz">${G.rosca(itens, { w: 300, pizza: true, rotEscuro: true })}${G.legenda(itens.map(x => ({ nome: x.rot, cor: x.cor })))}</div><span class="total-ytd">TOTAL ${fN(total)}</span></div>${aviso}`);
   }
   function sUrnasIndiv() {
-    const u = I().urnas, a = I().atend; if (!u || !a) return '';
-    const y = ST.ano, ms = Array.from({ length: ST.ref + 1 }, (_, m) => m).filter(m => lin(u, key(y, m)) && lin(a, key(y, m))); if (!ms.length) return '';
+    const u = I().urnas, a = I().atend, y = ST.ano, todos = Array.from({ length: ST.ref + 1 }, (_, m) => m), ms = todos.filter(m => lin(u, key(y, m)) && lin(a, key(y, m)));
+    if (!u || !a || !ms.length) return Q('cisf') ? slide('cisf-urnas-indiv', 'cisf', 'CISF', 'Urnas diferenciadas vendidas por funerária individualizada', vazio(`Não há urnas de jan a ${MES3[ST.ref].toLowerCase()}/${y}. ${URNAS_FONTE}`), { sub2: `YTD ${y}` }) : '';
     const soma = (tab, c) => ms.reduce((s, m) => { const l = lin(tab, key(y, m)); return s + (l && l.v[c] != null ? l.v[c] : 0); }, 0);
     const ordem = c => ['baldocchi', 'ideal', 'nicacio'].indexOf(norm(c)) + 1 || 9;
     const it = u.cols.map((c, i) => { const at = a.cols.find(x => norm(x) === norm(c)), d = at ? soma(a, at) : 0; return { rot: c, cor: corFun(c, i), p: d ? soma(u, c) / d : null }; }).filter(x => x.p).sort((x1, x2) => ordem(x1.rot) - ordem(x2.rot));
     if (!it.length) return '';
-    return slide('cisf-urnas-indiv', 'cisf', 'CISF', 'Urnas diferenciadas vendidas por funerária individualizada', `<div class="pizza-ytd"><div class="pz">${G.rosca(it.map(x => ({ ...x, v: x.p })), { w: 300, pizza: true, rot: v => p0(v) })}${G.legenda(it.map(x => ({ nome: x.rot, cor: x.cor })))}</div></div>`, { sub2: `YTD ${y}` });
+    return slide('cisf-urnas-indiv', 'cisf', 'CISF', 'Urnas diferenciadas vendidas por funerária individualizada', `<div class="pizza-ytd"><div class="pz">${G.rosca(it.map(x => ({ ...x, v: x.p })), { w: 300, pizza: true, rot: v => p0(v) })}${G.legenda(it.map(x => ({ nome: x.rot, cor: x.cor })))}</div></div>${faltaNota(todos.filter(m => !ms.includes(m)).map(m => key(y, m)), 'urnas')}`, { sub2: `YTD ${y}` });
   }
   // ------------------------------------------------------------------ FINANCEIRO (os dois)
   function sReceitas(e) {
@@ -1367,7 +1401,7 @@ DADOS:
     });
     if (document.body.classList.contains('apresentando')) irPara(atual);
   }
-  function renumerar() { let n = 0; document.querySelectorAll('#deck .slide:not(.fantasma)').forEach(s => { n++; const nr = s.querySelector('.nr'); if (nr) nr.textContent = n; }); }
+  function renumerar() { let n = 0; document.querySelectorAll('#deck .slide:not(.fantasma):not(.pendente)').forEach(s => { n++; const nr = s.querySelector('.nr'); if (nr) nr.textContent = n; }); }
   function rerender() { const y = window.scrollY; render(); if (!document.body.classList.contains('apresentando')) window.scrollTo(0, y); }
 
   // ------------------------------------------------------------------ memória dos fechamentos (fica só neste navegador)
@@ -1470,6 +1504,8 @@ DADOS:
       const det = F.tipo === 'cremacao' ? `cremações, cerimoniais e licenciadas até ${ult(F.ultimo)}${F.semClasse.length ? ` · sem classificação (contadas como licenciadas): ${F.semClasse.join(', ')}` : ''}` : `até ${ult(F.ultimo)}`;
       h += atrasado ? `<div class="st warn"><b>⚠ ${nome}</b><small>${esc(F.arquivo)}</small><small>Os dados vão só até ${ult(F.ultimo)}: falta ${MES3[ST.ref].toLowerCase()}/${ST.ano}.</small></div>` : st(true, nome, `${F.arquivo} · ${det}`);
     });
+    const fx = ST.fechs.filter(F => !F.tipo && F.mes != null);
+    if (Q('cisf') && ST.ano && !fx.some(F => F.mes === kRef())) h += `<div class="st warn"><b>⚠ Falta o Fechamento de ${MES3[ST.ref].toLowerCase()}/${ST.ano}</b><small>${fx.length ? `Recebi o(s) de ${fx.map(F => rotK(F.mes)).join(', ')}.` : 'Nenhum Fechamento recebido.'} Sem ele não saem o extrato do mês, as urnas e os atendimentos por funerária de ${MES3[ST.ref].toLowerCase()}.</small></div>`;
     const mem = ST.fechs.filter(F => F.memoria && !F.tipo);
     if (mem.length) h += `<div class="st ok"><b>✓ Fechamentos guardados neste navegador</b><small>${mem.map(F => { const d = deKey(F.mes); return MES3[d.m].toLowerCase() + '/' + d.y; }).reverse().join(', ')} · usados para extrato, urnas e atendimentos dos meses anteriores</small><button type="button" class="lnk" id="esq-mem">esquecer</button></div>`;
     ST.fechs.filter(F => !F.tipo && !F.memoria).forEach(F => { const d = F.mes != null ? deKey(F.mes) : null; h += st(true, `Fechamento de faturamento CISF ${d ? MES3[d.m].toLowerCase() + '/' + d.y : ''}`, `${F.arquivo} · atendimentos ${F.atend.size} meses${F.urnas.size ? ', urnas diferenciadas' : ''}${F.saldo ? ', saldo do extrato' : ''}${F.eco.size ? ', cremados no ECO' : ''}`); });
@@ -1498,7 +1534,7 @@ DADOS:
 
   // ------------------------------------------------------------------ apresentação e PDF
   let atual = 0;
-  const slides = () => [...document.querySelectorAll('#deck .slide:not(.fantasma)')];
+  const slides = () => [...document.querySelectorAll('#deck .slide:not(.fantasma):not(.pendente)')];
   function ajustarEscala() { const sc = Math.min((innerWidth - 30) / 1120, (innerHeight - 20) / 630); document.documentElement.style.setProperty('--esc', Math.max(0.4, sc).toFixed(3)); }
   function irPara(i) { const ss = slides(); if (!ss.length) return; atual = Math.max(0, Math.min(ss.length - 1, i)); ss.forEach((s, k) => s.classList.toggle('atual', k === atual)); $('#pcont').textContent = `${atual + 1} / ${ss.length}`; $('#ptit').textContent = ss[atual].dataset.titulo; ajustarEscala(); window.scrollTo(0, 0); }
   function apresentar(on) {
@@ -1518,7 +1554,7 @@ DADOS:
   // ------------------------------------------------------------------ PowerPoint (cada slide vira uma imagem fiel, 16:9)
   async function slideJPG(sl, css) {
     const cl = sl.cloneNode(true); cl.classList.remove('atual'); cl.style.transform = 'none'; cl.style.margin = '0';
-    cl.querySelectorAll('[contenteditable]').forEach(x => x.removeAttribute('contenteditable'));
+    cl.querySelectorAll('[contenteditable]').forEach(x => x.removeAttribute('contenteditable')); cl.querySelectorAll('.falta').forEach(x => x.remove());
     const w = 1120, h = 630, esc2 = 2;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px"><style>${css}</style>${new XMLSerializer().serializeToString(cl)}</div></foreignObject></svg>`;
     const img = new Image();
@@ -1651,7 +1687,7 @@ DADOS:
     ['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || e.target === dz) dz.classList.remove('over'); }));
     document.addEventListener('drop', e => { const f = [...e.dataTransfer.files]; if (f.length) processar(f); });
-    $('#sel-mes').addEventListener('change', e => { ST.ref = +e.target.value; ST.edit = {}; if (ST.ano) { document.title = `Reunião Financeira · ${MESES[ST.ref]}/${ST.ano}`; rerender(); } });
+    $('#sel-mes').addEventListener('change', e => { ST.ref = +e.target.value; ST.edit = {}; if (ST.ano) { document.title = `Reunião Financeira · ${MESES[ST.ref]}/${ST.ano}`; statusLateral([]); rerender(); } });
     $('#reuniao').addEventListener('change', e => { ST.reuniao = e.target.value; if (ST.ano) rerender(); });
     $('#ctx').addEventListener('input', e => { ST.ctx = e.target.value; $('#ctx-n').textContent = `${e.target.value.length}/2000`; });
     $('#ctx').addEventListener('change', () => { if (ST.ano) rerender(); });
